@@ -1,6 +1,5 @@
 # nothing from the game: bring your own copy
 /stunts/gen/
-/stunts/map.json
 /stunts/tracks/
 /stunts/media/
 /vendor/restunts/
@@ -20,3 +19,5 @@ node_modules/
 package-lock.json
 .DS_Store
 /desktop/out/
+**/bin/
+**/obj/

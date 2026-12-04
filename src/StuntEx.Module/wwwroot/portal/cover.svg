@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-labelledby="title">
+  <title id="title">Eine Rennstrecke führt in der Abendsonne durch einen Looping</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#293959"/><stop offset=".62" stop-color="#da8261"/><stop offset="1" stop-color="#ffc579"/>
+    </linearGradient>
+    <clipPath id="frame"><path d="M0 0h640v360H0z"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path d="M0 0h640v360H0z" fill="url(#sky)"/>
+    <circle cx="460" cy="145" r="44" fill="#ffe09b"/>
+    <path d="m0 176 73-25 46 12 75-31 94 43 48-15 58 16 93-30 50 6 65-32 58 22v97H0z" fill="#825969"/>
+    <path d="m0 197 132-30 65 21 62-7 67 22 107-33 86 13 61-19 60 17v179H0z" fill="#56485a"/>
+    <path d="m0 234 141-21 137 7 110-22 135 2 117-12v172H0z" fill="#32424a"/>
+    <path d="m0 330 155-73 91-25 97-10 14 2-95 18-88 36L40 360H0z" fill="#42575a"/>
+    <g fill="none" stroke-linejoin="round">
+      <path d="M443 226c-55-1-110-13-147-50-46-46-22-99 18-105 49-7 76 46 54 94-13 30-45 54-91 66" stroke="#222e38" stroke-width="18"/>
+      <path d="M443 220c-55-1-109-12-145-48-43-42-21-91 16-97 46-7 69 44 49 87-13 29-46 53-89 65" stroke="#b75e42" stroke-width="8"/>
+      <path d="M443 217c-55-1-108-11-143-47-41-40-21-87 14-93 44-7 67 42 47 84-13 28-43 50-88 63" stroke="#ffd394" stroke-width="2"/>
+    </g>
+    <path d="M-25 360c97-71 183-116 304-137l11 8c-89 22-143 66-188 129z" fill="#e2794a"/>
+    <path d="M-9 360c90-68 189-118 288-134l7 4c-82 21-155 67-198 130z" fill="#28333c"/>
+    <path d="m45 342 27-19 8-1-26 20zm54-37 23-14 5-1-20 14zm43-26 18-10 4-1-17 10zm36-19 16-7 3-.1-14 7zm31-13 18-7 3-.1-16 7z" fill="#f3bf85"/>
+    <path d="m392 229 99 4 149-11v8l-144 8z" fill="#1e3037"/>
+  </g>
+</svg>

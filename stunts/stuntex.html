@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#111622">
+  <title>StuntEx · MatGame</title>
+  <link rel="icon" href="portal/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="stuntex.css">
+  <script defer src="vendor/three/three.min.js"></script>
+  <script defer src="hires-capture.js"></script>
+  <script defer src="hires-view.js"></script>
+  <script defer src="hires-grass.js"></script>
+  <script defer src="hires-ao.js"></script>
+  <script defer src="x86dec.js"></script>
+  <script defer src="exefile.js"></script>
+  <script defer src="translate.js"></script>
+  <script defer src="boot.js"></script>
+  <script defer src="setup.js"></script>
+  <script defer src="stuntex.js"></script>
+</head>
+<body>
+  <canvas id="bg" width="320" height="200"></canvas>
+  <canvas id="gl"></canvas>
+  <canvas id="sides" hidden></canvas>
+  <canvas id="screen" width="320" height="200"></canvas>
+  <canvas id="hud" hidden></canvas>
+  <div id="err" role="alert" hidden></div>
+  <div id="tod" hidden></div>
+  <button id="terrain" hidden>Gelände / Streckenteile</button>
+  <main id="setup">
+    <div class="garage">
+      <a class="portal" href="../">← MatGame</a>
+      <img class="cover" src="portal/cover.svg" alt="">
+      <section>
+        <h1>StuntEx</h1>
+        <p>Fahre deine Stunts-Strecken von 1990 in HD. Wähle dafür deine eigene DOS-Kopie von <strong>Stunts 1.1</strong> als ZIP oder Spielordner. Die Dateien bleiben auf deinem Gerät.</p>
+        <div class="actions">
+          <button type="button" id="start" hidden>Spiel starten</button>
+          <button type="button" id="choose-zip" disabled>ZIP auswählen</button>
+          <button type="button" id="choose-folder" disabled>Ordner auswählen</button>
+          <input type="file" id="zip" accept=".zip,application/zip" hidden>
+          <input type="file" id="folder" webkitdirectory multiple hidden>
+        </div>
+        <p id="status" role="status" aria-live="polite"></p>
+        <noscript>Zum Spielen muss JavaScript aktiviert sein.</noscript>
+        <footer>Basierend auf <a href="https://github.com/mr-finster/stunts-hd" rel="noopener" target="_blank">Stunts HD</a> von mr-finster. Originalspiel von Distinctive Software.</footer>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
