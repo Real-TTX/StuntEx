@@ -2,6 +2,12 @@
 
 StuntEx ist ein eigenständiges 3D-Stuntrennspiel für MatGame, inspiriert von den Cockpitrennen und dem Streckenbau der frühen 1990er. MatGame liefert Spiel, Fahrzeuge, Landschaft und Ton selbst aus. In der Garage wählst du einen Wagen, ein Getriebe und den Kurs. **Losfahren** startet das Rennen im HD-Cockpit. [Lokale Garage](http://localhost:2770/stuntex/)
 
+## Öffentlicher MatGame-Server
+
+Für die Garage ist `https://games.rltx.de/stuntex/` vorgesehen, für den Streckeneditor `https://games.rltx.de/stuntex/editor`. Bei der Prüfung am 6. Dezember 2026 meldete der Server MatGame `0.1.25-20261205`. Beide Spieladressen lieferten HTTP 404. [Spieleliste des öffentlichen Servers](https://games.rltx.de/.well-known/matgame)
+
+Das MatGame-Release `0.1.39-20261205` enthält StuntEx. Damit Garage und Editor öffentlich erreichbar werden, muss der Betreiber dieses oder ein neueres Release mit StuntEx bereitstellen. Falls die Instanz ihre Spiele mit `MATGAME_GAMES` auswählt, muss die Liste `stuntex` enthalten. [Release-Build](https://github.com/Real-TTX/MatGame/actions/runs/47549246545)
+
 ## Fahren
 
 - **↑ / ↓** geben Gas und bremsen, **← / →** lenken. Auf Touchscreens gibt es Fahrknöpfe.
