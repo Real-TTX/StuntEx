@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111318">
+  <title>Stunts · StuntEx · MatGame</title>
+  <link rel="icon" href="portal/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/js-dos@8.5.4/dist/js-dos.css" crossorigin="anonymous" integrity="sha256-+ZO/SnWRKvBc9tlTgV5gOK39xX3WLDz59p991/Q+4qw=">
+  <link rel="stylesheet" href="classic.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/js-dos@8.5.4/dist/js-dos.js" crossorigin="anonymous" integrity="sha256-QY3VhRN3qjNq86vt5dV9aFmagg/KNKUNh2P+h7OclnA="></script>
+  <script defer src="classic-saves.js"></script>
+  <script defer src="classic.js"></script>
+</head>
+<body>
+  <header>
+    <a href="../" aria-label="Zurück zu MatGame" data-save-before-leave>‹ MatGame</a>
+    <h1>StuntEx</h1>
+    <details id="help">
+      <summary>Spielhilfe</summary>
+      <div>
+        <p>Mit der Leertaste überspringst du das Intro. Im Hauptmenü wählst du mit den Pfeiltasten und bestätigst mit Enter.</p>
+        <p><b>Cockpit und Schaltung</b><br>Unter „Car“ wählst du Wagen und Getriebe. „Let’s Drive!“ startet das Rennen. Gib mit ↑ Gas, bremse mit ↓ und lenke mit ← und →. Bei Handschaltung schaltet A hoch und Z herunter.</p>
+        <p><b>Streckeneditor</b><br>Öffne „Track“ und dann „New/Edit Tracks“.</p>
+        <p><button type="button" id="save-classic" disabled>Spieldaten jetzt sichern</button><br><small id="save-status" role="status"></small></p>
+        <p>Fragt das Spiel vor dem Rennen nach einem Wort, findest du es auf der gedruckten Seitenzahl im <a href="https://www.dosdays.co.uk/media/games/4ddrive/stunts_manual.pdf" target="_blank" rel="noopener">Originalhandbuch (PDF)</a>.</p>
+        <form id="dos-input" hidden>
+          <label for="dos-text">Text ins Spiel eingeben</label>
+          <input id="dos-text" type="text" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button>Senden</button>
+        </form>
+        <p><a href="hd" data-save-before-leave>Stunts 1.1 in HD</a> · <a href="https://js-dos.com/Stunts/" target="_blank" rel="noopener">Spielquelle</a></p>
+      </div>
+    </details>
+  </header>
+  <main>
+    <div id="game" aria-label="Originales DOS-Spiel Stunts"></div>
+    <div id="loading" role="status" aria-live="polite">
+      <p id="message">Stunts wird geladen …</p>
+      <p id="recovery" hidden><a href="">Erneut versuchen</a> · <a href="https://archive.org/embed/msdos_Stunts_1990">Im Internet Archive spielen</a></p>
+      <noscript>Zum Spielen muss JavaScript aktiviert sein.</noscript>
+    </div>
+  </main>
+  <nav id="controls" aria-label="Spielsteuerung" hidden>
+    <button type="button" data-key="263" aria-label="Links">←</button>
+    <button type="button" data-key="262" aria-label="Rechts">→</button>
+    <button type="button" data-key="264" aria-label="Bremsen oder abwärts">↓</button>
+    <button type="button" data-key="265" aria-label="Gas oder aufwärts">↑</button>
+    <button type="button" data-key="90" aria-label="Herunterschalten">Gang −</button>
+    <button type="button" data-key="65" aria-label="Hochschalten">Gang +</button>
+    <button type="button" data-key="256">Esc</button>
+    <button type="button" data-key="257">Enter</button>
+  </nav>
+</body>
+</html>

@@ -30,15 +30,12 @@
   <button id="terrain" hidden>Gelände / Streckenteile</button>
   <main id="setup">
     <div class="garage">
-      <a class="portal" href="../">← MatGame</a>
+      <a class="portal" href="./?classic=1">← DOS-Version spielen</a>
       <img class="cover" src="portal/cover.svg" alt="">
       <section>
-        <h1>StuntEx</h1>
-        <p>Starte mit dem StuntEx-Sportwagen zum Zeitfahren auf unserer eigenen Stuntstrecke.</p>
-        <a class="race-start" href="fahren">Rennen starten</a>
-        <h2>Stunts 1.1 in HD</h2>
-        <p>Für die DOS-Strecken, den Originaleditor und deine Replays wählst du deine eigene Stunts-Installation. Die Dateien bleiben auf deinem Gerät.</p>
-        <div class="actions">
+        <h1>Stunts 1.1 in HD</h1>
+        <p id="source-info">Für die DOS-Strecken, den Originaleditor und deine Replays wählst du deine eigene Stunts-Installation. Die Dateien bleiben auf deinem Gerät.</p>
+        <div class="actions" id="import-actions">
           <button type="button" id="start" hidden>Stunts HD starten</button>
           <button type="button" id="choose-zip" disabled>ZIP auswählen</button>
           <button type="button" id="choose-folder" disabled>Ordner auswählen</button>
@@ -46,6 +43,7 @@
           <input type="file" id="folder" webkitdirectory multiple hidden>
         </div>
         <p id="status" role="status" aria-live="polite"></p>
+        <a class="portal" id="local-copy" href="hd" hidden>Eigene Kopie öffnen</a>
         <noscript>Zum Spielen muss JavaScript aktiviert sein.</noscript>
         <footer>Basierend auf <a href="https://github.com/mr-finster/stunts-hd" rel="noopener" target="_blank">Stunts HD</a> von mr-finster. Originalspiel von Distinctive Software.</footer>
       </section>

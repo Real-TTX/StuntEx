@@ -1,0 +1,30 @@
+:root { color-scheme: dark; font: 1rem/1.45 system-ui, sans-serif; background: #070808; color: #eeeee7; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+header { z-index: 1; position: relative; display: flex; align-items: center; gap: 1.15rem; min-height: 2.8rem; padding: 0.3rem max(0.9rem, env(safe-area-inset-right)) 0.3rem max(0.9rem, env(safe-area-inset-left)); background: #141615; border-bottom: 1px solid #343737; }
+header h1 { margin: 0; font-size: 1rem; letter-spacing: .03em; }
+a, summary { color: #f0d477; text-underline-offset: .2em; }
+header > a, summary { text-decoration: none; }
+a:hover, summary:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid #f0d477; outline-offset: 3px; }
+details { margin-left: auto; }
+summary { cursor: pointer; }
+details > div { position: absolute; right: .5rem; top: 100%; width: min(23rem, calc(100vw - 1rem)); max-height: 75dvh; overflow-y: auto; padding: .2rem 1rem; background: #202322; box-shadow: 0 .4rem 1.5rem #0009; border: 1px solid #454943; }
+main { flex: 1; min-height: 0; position: relative; background: #000; }
+#game { width: 100%; height: 100%; }
+#loading { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; padding: 1rem; background: #080909; }
+#loading p { margin: .4rem; }
+#controls { display: none; }
+#dos-input { display: none; }
+@media (any-pointer: coarse) {
+  #dos-input { display: flex; flex-wrap: wrap; gap: .3rem; }
+  #dos-input label { flex-basis: 100%; }
+  #dos-input input { min-width: 0; width: 10em; font-size: 1rem; }
+  #controls { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; padding: 3px max(3px, env(safe-area-inset-right)) max(3px, env(safe-area-inset-bottom)) max(3px, env(safe-area-inset-left)); background: #141615; }
+  #controls button { min-height: 44px; padding: 0; touch-action: none; user-select: none; font: 600 .85rem system-ui; color: #eeeee7; background: #282c2b; border: 1px solid #444a47; border-radius: 3px; }
+  #controls button:active { background: #5c522a; }
+}
+@media (any-pointer: coarse) and (max-width: 420px) {
+  #controls { grid-template-columns: repeat(4, 1fr); }
+}
+[hidden] { display: none !important; }

@@ -11,7 +11,7 @@ public sealed class StuntExModule : IGameModule
     public GameInfo Info { get; } = new(
         "stuntex",
         "StuntEx",
-        "Starte zum Zeitfahren auf der StuntEx-Strecke oder fahre deine eigene DOS-Version von Stunts 1.1 in HD.",
+        "Spiele das originale Stunts mit Cockpit, Gangschaltung und Streckeneditor.",
         typeof(StuntExModule).Assembly.GetName().Version!.ToString(3),
         Protocol: 1,
         MinClient: null,
@@ -25,6 +25,17 @@ public sealed class StuntExModule : IGameModule
 
     public void MapGame(IEndpointRouteBuilder game, GameEnvironment environment)
     {
+        var archivePath = Path.Combine(environment.DataDirectory, "stunts11.zip");
+        IResult Home(HttpContext http)
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            if (http.Request.Query["classic"] != "1" && File.Exists(archivePath))
+            {
+                return Results.LocalRedirect(http.Request.PathBase + environment.BasePath + "/hd?server=1");
+            }
+            return Page(http, "StuntEx.index.html");
+        }
+
         game.MapGet("/", (HttpContext http) =>
         {
             if (!http.Request.Path.Value!.EndsWith('/'))
@@ -32,18 +43,32 @@ public sealed class StuntExModule : IGameModule
                 return Results.LocalRedirect(http.Request.PathBase + environment.BasePath + "/" + http.Request.QueryString);
             }
 
-            return Page(http, "StuntEx.index.html");
+            return Home(http);
         });
-        game.MapGet("/index.html", (HttpContext http) => Page(http, "StuntEx.index.html"));
-        game.MapGet("/fahren", (HttpContext http) =>
+        game.MapGet("/index.html", Home);
+        game.MapGet("/server/stunts11.zip", (HttpContext http) =>
         {
-            if (http.Request.Path.Value!.EndsWith('/'))
+            http.Response.Headers.CacheControl = "private, no-store";
+            try
             {
-                return Results.LocalRedirect(http.Request.PathBase + environment.BasePath + "/fahren" + http.Request.QueryString);
+                return Results.File(File.OpenRead(archivePath), "application/zip");
             }
-
-            return Page(http, "StuntEx.race.html");
+            catch (FileNotFoundException) { return Results.NotFound(); }
+            catch (DirectoryNotFoundException) { return Results.NotFound(); }
         });
+        game.MapGet("/fahren", (HttpContext http) =>
+            Results.LocalRedirect(http.Request.PathBase + environment.BasePath + "/" + http.Request.QueryString));
+        game.MapGet("/hd", (HttpContext http) => Subpage(http, environment, "hd", "StuntEx.hd.html"));
+        game.MapGet("/kupfergrat", (HttpContext http) => Subpage(http, environment, "kupfergrat", "StuntEx.race.html"));
+    }
+
+    private static IResult Subpage(HttpContext http, GameEnvironment environment, string path, string resource)
+    {
+        if (http.Request.Path.Value!.EndsWith('/'))
+        {
+            return Results.LocalRedirect(http.Request.PathBase + environment.BasePath + "/" + path + http.Request.QueryString);
+        }
+        return Page(http, resource);
     }
 
     private static IResult Page(HttpContext http, string resource)
