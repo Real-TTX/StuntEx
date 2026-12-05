@@ -21,7 +21,10 @@ p { margin: 1rem 0; }
 .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.4rem; }
 .actions button { padding: .7rem 1rem; border: 1px solid #718398; border-radius: .35rem; background: #263345; color: white; font: inherit; font-weight: 650; cursor: pointer; }
 .actions button:disabled { opacity: .6; cursor: wait; }
-#start, #start[hidden] + #choose-zip { background: #ffd447; color: #15140f; border-color: #ffd447; }
+.race-start { display: inline-block; padding: .8rem 1.25rem; border-radius: .35rem; background: #ffd447; color: #15140f; font-weight: 700; text-decoration: none; }
+.race-start:hover { background: #ffe478; }
+h2 { margin: 2rem 0 0; border-top: 1px solid #39465b; padding-top: 1.25rem; font-size: 1.25rem; }
+#start { background: #d7e4f3; color: #151b24; }
 a:focus-visible, button:focus-visible { outline: 3px solid #82c8ff; outline-offset: 3px; }
 #status { color: #ffda84; }
 #status:empty { display: none; }

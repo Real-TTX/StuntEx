@@ -87,7 +87,7 @@
     geometry(shape, paint, opts = {}) {
       const pos = [], col = [], lines = [], lcol = [], wheels = [];
       const V = shape.verts.map(v => [v[0], v[1], -v[2]]);
-      const lift = opts.lift || 0.35;
+      const lift = opts.lift ?? 0.35;
       // Stunts paints primitives in list order, so a polygon lying on the same plane as an earlier one
       // is a decal (road markings, start line). Only those get lifted, by how many they sit on top of;
       // everything else stays exactly where the shape puts it, so neighbouring polygons stay sealed.
@@ -97,12 +97,15 @@
         const c = this.color(m);
         if (pr.type >= 3 && pr.type <= 10) {
           const pts = pr.idx.map(i => V[i]);
-          const n = normal(pts), d = n[0] * pts[0][0] + n[1] * pts[0][1] + n[2] * pts[0][2];
-          let under = 0;
-          for (const q of planes) if (Math.abs(q.n[0] * n[0] + q.n[1] * n[1] + q.n[2] * n[2]) > 0.999 && Math.abs(Math.abs(q.d) - Math.abs(d)) < 1.5 && overlaps(q.box, pts)) under = Math.max(under, q.level + 1);
-          planes.push({ n, d, box: bbox(pts), level: under });
-          const off = under * lift;
-          const P = pts.map(p => [p[0] + n[0] * off, p[1] + n[1] * off, p[2] + n[2] * off]);
+          let P = pts;
+          if (lift) {
+            const n = normal(pts), d = n[0] * pts[0][0] + n[1] * pts[0][1] + n[2] * pts[0][2];
+            let under = 0;
+            for (const q of planes) if (Math.abs(q.n[0] * n[0] + q.n[1] * n[1] + q.n[2] * n[2]) > 0.999 && Math.abs(Math.abs(q.d) - Math.abs(d)) < 1.5 && overlaps(q.box, pts)) under = Math.max(under, q.level + 1);
+            planes.push({ n, d, box: bbox(pts), level: under });
+            const off = under * lift;
+            P = pts.map(p => [p[0] + n[0] * off, p[1] + n[1] * off, p[2] + n[2] * off]);
+          }
           for (let i = 1; i < P.length - 1; i++) {
             pos.push(...P[0], ...P[i], ...P[i + 1]);
             col.push(...c, ...c, ...c);

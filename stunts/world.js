@@ -10,7 +10,7 @@
       this.A = assets; this.renderer = renderer; this.scale = root.StuntsPhysics ? root.StuntsPhysics.SCALE : 1;
       const THREE = T();
       this.scene = new THREE.Scene();
-      this.lit = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true });
+      this.lit = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
       this.flat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
       this.lineMat = new THREE.LineBasicMaterial({ vertexColors: true });
       this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a8a7a, 0.62);
@@ -36,7 +36,7 @@
     buildTrack(trk) {
       const THREE = T();
       if (this.track) this.scene.remove(this.track);
-      const S = root.StuntsTrack.buildScene(this.A.tables, trk);
+      const S = trk.layout ?? root.StuntsTrack.buildScene(this.A.tables, trk);
       this.layout = S;
       const g = this.track = new THREE.Group();
       for (const p of S.place) {
@@ -49,7 +49,10 @@
       }
       const H = this.horizon;
       const c3 = a => new THREE.Color(a[0], a[1], a[2]);
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(400000, 400000), new THREE.MeshBasicMaterial({ color: c3(H.ground) }));
+      // Draw the distant floor as a backdrop. Its two enormous triangles cannot resolve
+      // the few centimetres between the ground and the asphalt on every WebGL backend.
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(400000, 400000), new THREE.MeshBasicMaterial({ color: c3(H.ground), depthWrite: false }));
+      ground.renderOrder = -1;
       ground.rotation.x = -Math.PI / 2; ground.position.set(15360, -1.5, -15360);
       ground.userData.ground = true;
       g.add(ground);
@@ -72,9 +75,9 @@
       tex.wrapS = THREE.RepeatWrapping;
       const R = 4000, h = R * Math.tan(H.h * 0.28 * Math.PI / 180);
       const geo = new THREE.CylinderGeometry(R, R, h, 256, 1, true);
-      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.BackSide, depthWrite: false, fog: false });
+      const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.BackSide, depthWrite: false, fog: false });
       const m = this.horizonMesh = new THREE.Mesh(geo, mat);
-      m.renderOrder = -1; m.frustumCulled = false; m.userData.h = h;
+      m.renderOrder = -2; m.frustumCulled = false; m.userData.h = h;
       this.scene.add(m);
     }
     followCamera(cam) {
@@ -92,12 +95,28 @@
         pivot.position.set(...mid);
         const spin = new THREE.Group(); pivot.add(spin);
         const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1], w.b[2] - w.a[2]);
-        const tyre = new THREE.Mesh(new THREE.CylinderGeometry(w.r, w.r, len, 10), this.material());
-        tyre.material = new THREE.MeshLambertMaterial({ color: new THREE.Color(...w.c), flatShading: true });
+        // Vertex colours let the rubber and alloy use the same classic/lit switch as the body.
+        const wheelPart = (geometry, color) => {
+          const colors = new Float32Array(geometry.getAttribute('position').count * 3);
+          for (let i = 0; i < colors.length; i += 3) colors.set(color, i);
+          geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+          const part = new THREE.Mesh(geometry, this.material());
+          part.userData.stunts = true;
+          spin.add(part);
+          return part;
+        };
+        const tyre = wheelPart(new THREE.CylinderGeometry(w.r, w.r, len, 16), w.c);
         tyre.rotation.z = Math.PI / 2; tyre.castShadow = true;
-        const hub = new THREE.Mesh(new THREE.CylinderGeometry(w.r * 0.5, w.r * 0.5, len * 1.02, 6), new THREE.MeshLambertMaterial({ color: 0x9a9a9a, flatShading: true }));
-        hub.rotation.z = Math.PI / 2;
-        spin.add(tyre, hub);
+        const rim = wheelPart(new THREE.CylinderGeometry(w.r * .66, w.r * .66, len * 1.02, 16), [.71,.73,.72]);
+        rim.rotation.z = Math.PI / 2;
+        const recess = wheelPart(new THREE.CylinderGeometry(w.r * .54, w.r * .54, len * 1.04, 16), [.18,.20,.21]);
+        recess.rotation.z = Math.PI / 2;
+        for (let spoke = 0; spoke < 5; spoke++) {
+          const angle = 2 * Math.PI * spoke / 5;
+          const part = wheelPart(new THREE.BoxGeometry(len * 1.06, w.r * .51, w.r * .13), [.75,.77,.74]);
+          part.rotation.x = angle;
+          part.position.set(0, Math.cos(angle) * w.r * .29, Math.sin(angle) * w.r * .29);
+        }
         pivot.spin = spin; pivot.front = mid[2] < 0; // shape z is mirrored, so front wheels have negative z
         root3.add(pivot);
         return pivot;

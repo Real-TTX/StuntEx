@@ -90,7 +90,7 @@
   };
 
   if (!window.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
-    status.textContent = 'Zum Spielen benötigt StuntEx eine sichere Verbindung und einen Browser mit Unterstützung für geteilten Speicher. Öffne MatGame über HTTPS oder localhost.';
+    status.textContent = 'Der HD-Import benötigt HTTPS oder localhost und einen Browser mit Unterstützung für geteilten Speicher.';
     return;
   }
   chooseFolder.hidden = !('webkitdirectory' in folder);

@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>StuntEx</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <StaticWebAssetBasePath>stuntex</StaticWebAssetBasePath>
   </PropertyGroup>
 
@@ -16,6 +16,8 @@
   <!-- The entry page follows the host's game gate. Only client assets go into wwwroot. -->
   <ItemGroup>
     <EmbeddedResource Include="../../stunts/stuntex.html" LogicalName="StuntEx.index.html" />
+    <EmbeddedResource Include="../../stunts/free.html" LogicalName="StuntEx.race.html" />
+    <GameAsset Include="math.js;physics.js;assets.js;world.js;audio.js;game.js;free-scenery.js;free-track.js;free-assets.js;free.js;free.css" />
     <GameAsset Include="stuntex.js;stuntex.css;map.json;main.js;setup.js;boot.js;x86dec.js;exefile.js;translate.js;qol.js;cpu.js;drv86.js;dos.js;worker.js;opl-worklet.js;hires-capture.js;hires-view.js;hires-grass.js;hires-ao.js" />
     <Content Include="@(GameAsset->'../../stunts/%(Identity)')"
              Link="wwwroot/%(Filename)%(Extension)" ContentRoot="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../stunts/'))" CopyToPublishDirectory="PreserveNewest" />

@@ -11,7 +11,7 @@ public sealed class StuntExModule : IGameModule
     public GameInfo Info { get; } = new(
         "stuntex",
         "StuntEx",
-        "Fahre deine eigene DOS-Version von Stunts 1.1 im Browser und baue Strecken mit Sprüngen und Loopings.",
+        "Starte zum Zeitfahren auf der StuntEx-Strecke oder fahre deine eigene DOS-Version von Stunts 1.1 in HD.",
         typeof(StuntExModule).Assembly.GetName().Version!.ToString(3),
         Protocol: 1,
         MinClient: null,
@@ -32,14 +32,23 @@ public sealed class StuntExModule : IGameModule
                 return Results.LocalRedirect(http.Request.PathBase + environment.BasePath + "/" + http.Request.QueryString);
             }
 
-            return Index(http);
+            return Page(http, "StuntEx.index.html");
         });
-        game.MapGet("/index.html", Index);
+        game.MapGet("/index.html", (HttpContext http) => Page(http, "StuntEx.index.html"));
+        game.MapGet("/fahren", (HttpContext http) =>
+        {
+            if (http.Request.Path.Value!.EndsWith('/'))
+            {
+                return Results.LocalRedirect(http.Request.PathBase + environment.BasePath + "/fahren" + http.Request.QueryString);
+            }
+
+            return Page(http, "StuntEx.race.html");
+        });
     }
 
-    private static IResult Index(HttpContext http)
+    private static IResult Page(HttpContext http, string resource)
     {
-        var index = typeof(StuntExModule).Assembly.GetManifestResourceStream("StuntEx.index.html")!;
+        var index = typeof(StuntExModule).Assembly.GetManifestResourceStream(resource)!;
         http.Response.Headers.CacheControl = "no-cache";
         return Results.Stream(index, "text/html; charset=utf-8");
     }

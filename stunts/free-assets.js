@@ -1,0 +1,148 @@
+// The Apex GT and its desert backdrop are drawn here in metres and pixels.
+'use strict';
+(function (root) {
+  const scale = root.StuntsPhysics.SCALE;
+
+  function makeCar() {
+    const shape = { verts: [], prims: [] };
+    function primitive(type, color, points) {
+      const idx = points.map(p => shape.verts.push(p.map(n => n / scale)) - 1);
+      shape.prims.push({ type, idx, materials: [color] });
+    }
+    const face = (color, ...p) => primitive(p.length, color, p);
+    const paint = '#e24e30', light = '#f46740', shade = '#a73329', trim = '#242a31';
+    const wheelZ = [-1.25, 1.27], wheelX = 0.83, wheelY = 0.265, wheelR = 0.298;
+
+    // Each transverse section has two lower corners, two shoulders and a bevelled deck.
+    // The sill follows the upper half of the tire in the wheel openings.
+    const profile = [
+      [-2.09, .76, .52], [-1.86, .91, .61], [-1.65, .94, .64],
+      [-1.55, .94, .65], [-1.43, .95, .65], [-1.25, .95, .65],
+      [-1.07, .94, .65], [-.95, .93, .64], [-.85, .92, .63],
+      [.87, .91, .62], [.97, .92, .62], [1.09, .93, .62],
+      [1.27, .93, .62], [1.45, .92, .61], [1.57, .90, .60],
+      [1.67, .88, .57], [1.93, .86, .47], [2.13, .78, .38],
+    ].map(([z, width, deck]) => {
+      const dz = Math.min(...wheelZ.map(hub => Math.abs(z - hub)));
+      const sill = dz < .37 ? wheelY + Math.sqrt(.37 ** 2 - dz ** 2) : .15;
+      const shoulder = Math.max(sill + .012, deck - .065);
+      return { bottom: [width, sill, z], shoulder: [width, shoulder, z], top: [width - .09, deck, z] };
+    });
+    const mirror = ([x, y, z]) => [-x, y, z];
+    for (let i = 1; i < profile.length; i++) {
+      const a = profile[i - 1], b = profile[i];
+      face(paint, a.shoulder, b.shoulder, b.bottom, a.bottom);
+      face(shade, mirror(a.bottom), mirror(b.bottom), mirror(b.shoulder), mirror(a.shoulder));
+      face(light, a.top, b.top, b.shoulder, a.shoulder);
+      face(paint, mirror(a.shoulder), mirror(b.shoulder), mirror(b.top), mirror(a.top));
+      face(light, mirror(a.top), mirror(b.top), b.top, a.top);
+    }
+    for (const [i, color] of [[0, shade], [profile.length - 1, paint]]) {
+      const s = profile[i];
+      face(color, mirror(s.bottom), s.bottom, s.shoulder, s.top, mirror(s.top), mirror(s.shoulder));
+    }
+    face(trim, [-.78,.14,-1.98], [.78,.14,-1.98], [.78,.14,2.04], [-.78,.14,2.04]);
+
+    // Pillars, roof, tinted glass and a black quarter-window frame.
+    const baseRear = [.72,.635,-1.30], roofRear = [.56,1.135,-.54];
+    const roofFront = [.55,1.15,.22], baseFront = [.76,.63,.94];
+    face('#466472', mirror(baseRear), baseRear, roofRear, mirror(roofRear));
+    face(paint, mirror(roofRear), roofRear, roofFront, mirror(roofFront));
+    face('#829da3', mirror(roofFront), roofFront, baseFront, mirror(baseFront));
+    for (const s of [-1, 1]) {
+      const side = p => [s*p[0], p[1], p[2]];
+      face(trim, ...[baseRear, roofRear, roofFront, baseFront].map(side));
+      face('#405965', ...[[.73,.672,-1.18],[.585,1.08,-.515],[.585,1.08,-.30],[.736,.672,-.42]].map(side));
+      face('#597784', ...[[.738,.672,-.35],[.582,1.085,-.235],[.578,1.085,.197],[.752,.672,.835]].map(side));
+      face('#f48052', ...[[.74,.64,-1.22],[.564,1.137,-.54],[.592,1.13,-.535],[.756,.64,-1.16]].map(side));
+      // Lower sill and rear brake intake on the door, both forward of the rear tire.
+      face(trim, ...[[.927,.18,-.82],[.922,.18,.84],[.922,.225,.84],[.927,.245,-.82]].map(side));
+      face('#343437', ...[[.922,.47,-.81],[.923,.48,-.48],[.924,.51,-.39],[.924,.51,-.79]].map(side));
+    }
+
+    // Lamps sit inside the rear fascia and flank the recessed rectangular number plate.
+    face(trim, [-.70,.29,-2.096],[.70,.29,-2.096],[.70,.465,-2.096],[-.70,.465,-2.096]);
+    face('#d8d1b3', [-.18,.307,-2.103],[.18,.307,-2.103],[.18,.409,-2.103],[-.18,.409,-2.103]);
+    for (const s of [-1,1]) {
+      face('#fa453f', [s*.27,.345,-2.104],[s*.55,.345,-2.104],[s*.55,.445,-2.104],[s*.27,.445,-2.104]);
+      face('#ffa348', [s*.57,.345,-2.104],[s*.68,.345,-2.104],[s*.68,.445,-2.104],[s*.57,.445,-2.104]);
+      face('#fff0bc', [s*.42,.323,2.134],[s*.70,.323,2.134],[s*.70,.363,2.134],[s*.42,.363,2.134]);
+    }
+    face(trim, [-.41,.18,2.136],[.41,.18,2.136],[.37,.263,2.136],[-.37,.263,2.136]);
+    // A black louvred engine cover between the rear window and the upright spoiler.
+    for (let i = 0; i < 4; i++) {
+      const z = -1.73 + i * .092;
+      face('#38383a', [-.46,.651,z],[.46,.651,z],[.44,.654,z+.046],[-.44,.654,z+.046]);
+    }
+    for (const x of [-.54,.54]) {
+      face(trim, [x,.59,-1.90],[x,.79,-1.94],[x,.79,-1.80],[x,.62,-1.73]);
+    }
+    face(shade, [-.87,.765,-1.98],[.87,.765,-1.98],[.87,.81,-1.98],[-.87,.81,-1.98]);
+    face(light, [-.87,.81,-1.98],[.87,.81,-1.98],[.83,.77,-1.78],[-.83,.77,-1.78]);
+
+    const wheels = [];
+    for (const z of wheelZ) for (const s of [-1,1]) {
+      const inside = s * (wheelX - .112), outside = s * (wheelX + .112);
+      primitive(12, '#20232a', [
+        [inside,wheelY,z],[inside,wheelY+wheelR,z],[inside,wheelY,z+wheelR],
+        [outside,wheelY,z],[outside,wheelY+wheelR,z],[outside,wheelY,z-wheelR],
+      ]);
+      wheels.push([s * wheelX, wheelY, z].map(n => n / scale * 64));
+    }
+    // The simulation samples torque every 128 rpm and expresses gear ratios in ten-thousandths.
+    const torque = Array.from({ length: 64 }, (_, i) => {
+      const t = i * 128 / 7250;
+      return Math.max(12, 31 + 23 * Math.sin(Math.PI * Math.min(1, t) * .91));
+    });
+    const spec = {
+      wheels, mass: 29, grip: 274, braking: 250, aeroResistance: 27,
+      idleRpm: 900, maxRpm: 7250, upshiftRpm: 6700, downshiftRpm: 3500,
+      numGears: 5, gearRatio: [0, 32500, 20200, 14700, 11200, 8600],
+      torque, surfaceGrip: [0, 270, 192, 106, 157],
+    };
+    return { id: 'apex', name: 'Apex GT', shape, spec };
+  }
+
+  function desertHorizon() {
+    const w = 1024, h = 64, img = new ImageData(w, h);
+    const sky = [144, 183, 197], haze = [247, 211, 165];
+    // Every waveform is periodic over the full panorama so the mountain ranges meet at the seam.
+    for (let x = 0; x < w; x++) {
+      const a = x * 2 * Math.PI / w, wave = (n, phase = 0) => Math.cos(n * a + phase);
+      const distant = 41 - 6 * wave(4) - 4 * wave(9, 1) - 3 * wave(15);
+      const mesa = 51 - 10 * Math.min(1, Math.max(0, 3 * wave(3, 1) + wave(8))) - 2 * wave(18);
+      const ridge = 56 - 3 * wave(5, 2) - 2 * wave(12) - wave(27);
+      for (let y = 0; y < h; y++) {
+        const t = Math.min(1, y / 48);
+        let rgb = sky.map((c, i) => Math.round(c + (haze[i] - c) * t));
+        if ((x - 748) ** 2 + (y - 31) ** 2 < 7 ** 2) rgb = [255, 239, 191];
+        if (y >= distant) rgb = [180, 151, 148];
+        if (y >= mesa) rgb = [170, 123, 108];
+        if (y >= ridge) rgb = [148, 112, 93];
+        img.data.set([...rgb, 255], 4 * (y * w + x));
+      }
+    }
+    const unit = rgb => rgb.map(c => c / 255);
+    return { img, w, h, sky: unit(sky), ground: unit([190, 160, 115]), water: unit([93, 154, 165]) };
+  }
+
+  class StuntExAssets extends root.StuntsAssets {
+    load() {
+      this.geoCache = new Map();
+      this.shapes = root.StuntExTrack.shapes;
+      this.car = makeCar();
+      this.horizon = desertHorizon();
+      return this;
+    }
+    loadTrack() { return root.StuntExTrack; }
+    loadCar() { return this.car; }
+    loadHorizon() { return this.horizon; }
+    loadDash() { return null; }
+    // Road markings share edges with the asphalt, and body trim has its own depth.
+    geometry(shape, paint, options) {
+      return super.geometry(shape, paint, { ...options, lift: 0 });
+    }
+    color(value) { return new root.THREE.Color(value).toArray(); }
+  }
+  root.StuntExAssets = StuntExAssets;
+})(window);

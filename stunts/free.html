@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#18242c">
+  <title>Kupfergrat · StuntEx</title>
+  <link rel="icon" href="portal/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="free.css">
+  <script defer src="vendor/three/three.min.js"></script>
+  <script defer src="math.js"></script>
+  <script defer src="physics.js"></script>
+  <script defer src="assets.js"></script>
+  <script defer src="world.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="game.js"></script>
+  <script defer src="free-scenery.js"></script>
+  <script defer src="free-track.js"></script>
+  <script defer src="free-assets.js"></script>
+  <script defer src="free.js"></script>
+</head>
+<body>
+  <main class="race" aria-label="StuntEx Zeitfahren">
+    <canvas id="view" aria-label="Fahransicht der Strecke Kupfergrat"></canvas>
+    <header class="top">
+      <div class="timing panel">
+        <h1>Kupfergrat</h1>
+        <span class="time-label" id="time-label">Rundenzeit</span>
+        <strong class="clock" id="clock">0:00,00</strong>
+        <div class="record">Bestzeit <span id="best">–</span></div>
+      </div>
+      <div class="commands" aria-label="Rennoptionen">
+        <button type="button" class="command" id="camera" disabled title="Kamera wechseln (C)"><span class="camera-icon" aria-hidden="true"></span><span class="camera-text">Kamera</span></button>
+        <button type="button" class="command" id="pause" disabled title="Rennen pausieren (Esc)"><span class="pause-icon" aria-hidden="true"></span>Pause</button>
+      </div>
+    </header>
+    <div class="notice" role="status" id="notice">Strecke wird geladen …</div>
+    <div class="flash" role="status" id="flash" hidden></div>
+    <div class="instruments" aria-label="Fahrdaten">
+      <div class="map panel">
+        <canvas id="map" width="270" height="144" aria-label="Streckenkarte mit Fahrzeugposition und nächstem Kontrollpunkt"></canvas>
+        <div class="map-legend"><span>Kontrollpunkte</span><strong id="gates">–</strong></div>
+      </div>
+      <div class="dashboard panel">
+        <div class="speed-line"><strong id="speed">0</strong><span>km/h</span><div class="shift"><span>Gang</span><b id="gear">1</b></div></div>
+        <div class="tach" title="Drehzahl"><i id="rpm"></i></div>
+        <div class="vehicle"><span>Apex GT</span><span id="view-name">Verfolgung</span></div>
+      </div>
+    </div>
+    <div class="touch" aria-label="Fahrsteuerung">
+      <div class="steering">
+        <button type="button" data-key="ArrowLeft" aria-label="Links lenken">◀</button>
+        <button type="button" data-key="ArrowRight" aria-label="Rechts lenken">▶</button>
+      </div>
+      <div class="pedals">
+        <button type="button" data-key="ArrowDown" aria-label="Bremsen oder rückwärts fahren">Bremse</button>
+        <button type="button" class="gas" data-key="ArrowUp" aria-label="Gas geben">Gas</button>
+      </div>
+    </div>
+    <a class="error-exit" href="./" id="error-exit" hidden>Zur Spielauswahl</a>
+    <noscript>Zum Fahren muss JavaScript aktiviert sein. <a href="./">Zur Spielauswahl</a></noscript>
+  </main>
+  <dialog id="menu" aria-labelledby="menu-title">
+    <div class="menu-body">
+      <p class="course">Kupfergrat · Apex GT</p>
+      <h2 id="menu-title">Pause</h2>
+      <p class="result" id="result" hidden></p>
+      <div class="menu-actions">
+        <button id="resume" class="primary" type="button" autofocus>Weiterfahren</button>
+        <button id="restart" type="button">Neu starten</button>
+        <button id="recover" type="button">Zurücksetzen (+3 s)</button>
+        <button id="sound" type="button" aria-pressed="false">Ton aus</button>
+      </div>
+      <details>
+        <summary>Steuerung</summary>
+        <dl>
+          <div><dt>Gas / Bremse</dt><dd>↑ ↓ · W S</dd></div>
+          <div><dt>Lenken</dt><dd>← → · A D</dd></div>
+          <div><dt>Handbremse</dt><dd>Leertaste</dd></div>
+          <div><dt>Kamera wechseln</dt><dd>C · 1–4</dd></div>
+          <div><dt>Zurücksetzen</dt><dd>R</dd></div>
+          <div><dt>Pause</dt><dd>Esc</dd></div>
+        </dl>
+        <p>Halte im Stand die Bremse, um rückwärts zu fahren. Passiere die Kontrollpunkte der Reihe nach und überquere die Ziellinie.</p>
+      </details>
+      <a class="exit" href="./">← Zur Spielauswahl</a>
+    </div>
+  </dialog>
+</body>
+</html>

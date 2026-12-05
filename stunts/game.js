@@ -86,7 +86,7 @@
       if (k === 'F4' || k === 'Digit4') { this.view = 'orbit'; e.preventDefault(); }
       if (k === 'KeyR' && this.mode === 'drive') this.recover();
       if (k === 'Enter' && this.mode === 'finished') this.startReplay();
-      if (k === 'Enter' && this.mode === 'replay') this.restart();
+      else if (k === 'Enter' && this.mode === 'replay') this.restart();
       if (k === 'KeyP' && this.mode === 'replay') this.replay.playing = !this.replay.playing;
       if (k === 'Escape') this.restart();
     }
@@ -102,6 +102,7 @@
       this.wheelMap = null;
       this.world.scene.add(this.model);
       this.car = new P.Car(this.carData.spec, this.collision);
+      this.checkpoints = trk.checkpoints;
       // track tiles for lap validation
       this.roadTiles = new Set();
       trk.items.forEach((row, r) => row.forEach((e, c) => { if (e && e < 0x97 || (e >= 0xB3 && e <= 0xC5)) this.roadTiles.add(c + ',' + r); }));
@@ -119,6 +120,7 @@
       this.safe = { pos: this.startPos.slice(), yaw: this.startYaw, t: 0 };
       this.time = 0; this.acc = 0; this.mode = 'countdown'; this.count = 3.2;
       this.visited = new Set(); this.leftStart = false; this.crashTimer = 0;
+      this.nextCheckpoint = 0;
       this.rec = []; this.replay = null; this.penalty = 0;
       this.hud.msg('');
     }
@@ -143,6 +145,19 @@
       return { steer, throttle, brake, handbrake: has('Space'), reverse };
     }
     tile() { return [Math.floor(this.car.pos[0] / S / 1024), Math.floor(-this.car.pos[2] / S / 1024)]; }
+    checkGate(before, after) {
+      const g = this.checkpoints[this.nextCheckpoint];
+      const distance = p => (p[0] - g.x) * g.dx + (p[2] - g.z) * g.dz;
+      const from = distance(before), to = distance(after);
+      if (from >= 0 || to < 0) return;
+      const t = -from / (to - from);
+      const x = before[0] + (after[0] - before[0]) * t - g.x;
+      const z = before[2] + (after[2] - before[2]) * t - g.z;
+      if (Math.abs(x * g.dz - z * g.dx) > g.halfWidth) return;
+      this.nextCheckpoint++;
+      if (this.nextCheckpoint === this.checkpoints.length) this.finish();
+      else this.safe = { pos: [g.x, g.y + 0.5, g.z], yaw: Math.atan2(-g.dx, -g.dz), t: this.time };
+    }
     update(dt) {
       if (this.mode === 'replay') { this.updateReplay(dt); return; }
       if (this.mode === 'countdown') {
@@ -152,6 +167,7 @@
       }
       const driving = this.mode === 'drive';
       const inp = driving ? this.input() : { steer: 0, throttle: 0, brake: 1, reverse: false };
+      const before = this.car.pos;
       this.acc += dt;
       while (this.acc >= DT) {
         this.car.step(DT, inp);
@@ -165,6 +181,7 @@
         this.crashTimer -= dt;
         if (this.crashTimer <= 0) { this.crashTimer = 0; this.recover(); this.hud.msg(''); }
       } else if (driving) {
+        if (this.checkpoints?.length) { this.checkGate(before, this.car.pos); return; }
         const [c, r] = this.tile(), key = c + ',' + r;
         if (this.roadTiles.has(key)) this.visited.add(key);
         const up = Q.rotate(this.car.q, [0, 1, 0]);
