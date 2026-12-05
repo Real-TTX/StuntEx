@@ -1,4 +1,4 @@
-// The Apex GT and its desert backdrop are drawn here in metres and pixels.
+// The two cars and their desert backdrop are drawn here in metres and pixels.
 'use strict';
 (function (root) {
   const scale = root.StuntsPhysics.SCALE;
@@ -126,16 +126,70 @@
     return { img, w, h, sky: unit(sky), ground: unit([190, 160, 115]), water: unit([93, 154, 165]) };
   }
 
+  function makeSprint() {
+    const shape = { verts: [], prims: [] };
+    const paint = '#23958e', highlight = '#64cdc2', trim = '#28333a', glass = '#506c7a';
+    const wheels = [];
+    function primitive(type, color, points) {
+      const idx = points.map(p => shape.verts.push(p.map(n => n / scale)) - 1);
+      shape.prims.push({ type, idx, materials: [color] });
+    }
+    const face = (color, ...p) => primitive(p.length, color, p);
+    // Transverse profiles describe the blunt nose, high cabin and near-vertical tail.
+    const profiles = [
+      [-1.57, .81, .78, .68, 1.08], [-1.31, .87, .81, .65, 1.39],
+      [-.93, .88, .82, .65, 1.43], [.34, .86, .81, .62, 1.40],
+      [.92, .85, .79, .76, .83], [1.50, .81, .69, .74, .73], [1.66, .76, .58, .69, .62]
+    ];
+    function side(p, sign, height) {
+      const [z, w, belt, roofW, roofH] = p;
+      if (height === 'roof') return [sign * roofW, roofH, z];
+      return [sign * w, height === 'belt' ? belt : .25, z];
+    }
+    for (let i = 1; i < profiles.length; i++) {
+      const back = profiles[i - 1], front = profiles[i];
+      for (const s of [-1, 1]) {
+        face(paint, side(back,s,'sill'), side(front,s,'sill'), side(front,s,'belt'), side(back,s,'belt'));
+        const color = i === 1 || i === 3 || i === 4 ? glass : highlight;
+        face(color, side(back,s,'belt'), side(front,s,'belt'), side(front,s,'roof'), side(back,s,'roof'));
+      }
+      face(i === 4 ? '#7496a0' : highlight, side(back,-1,'roof'), side(front,-1,'roof'), side(front,1,'roof'), side(back,1,'roof'));
+    }
+    for (const [p, color] of [[profiles[0], trim], [profiles.at(-1), paint]]) {
+      face(color, side(p,-1,'sill'), side(p,1,'sill'), side(p,1,'belt'), side(p,1,'roof'), side(p,-1,'roof'), side(p,-1,'belt'));
+    }
+    // Rally stripes, a contrasting belt line, rear lights and a pair of tall headlamps.
+    for (const s of [-1, 1]) {
+      face('#f4dfa5', [s*.21,.842,.926], [s*.35,.842,.926], [s*.35,.635,1.655], [s*.21,.635,1.655]);
+      face(trim, [s*.882,.53,-1.30],[s*.872,.52,.33],[s*.872,.57,.33],[s*.882,.58,-1.30]);
+      face('#fbe7b1', [s*.46,.40,1.665],[s*.70,.40,1.665],[s*.70,.56,1.665],[s*.46,.56,1.665]);
+      face('#f26758', [s*.52,.55,-1.575],[s*.76,.55,-1.575],[s*.76,.735,-1.575],[s*.52,.735,-1.575]);
+    }
+    for (const z of [-1.04, 1.02]) for (const s of [-1, 1]) {
+      const inner = s * .79, outer = s * .965, y = .275, radius = .32;
+      primitive(12, trim, [[inner,y,z],[inner,y+radius,z],[inner,y,z+radius],
+        [outer,y,z],[outer,y+radius,z],[outer,y,z-radius]]);
+      wheels.push([s * .87, y, z].map(n => n / scale * 64));
+    }
+    const torque = Array.from({length: 64}, (_, i) => 21 + 17 * Math.sin(Math.PI * Math.min(1, i * 128 / 6400) * .9));
+    return { id: 'sprint', name: 'Sprint RS', shape, spec: {
+      wheels, mass: 23, grip: 258, braking: 225, aeroResistance: 34,
+      idleRpm: 850, maxRpm: 6400, upshiftRpm: 5900, downshiftRpm: 2750,
+      numGears: 4, gearRatio: [0, 36000, 22000, 14500, 10100],
+      torque, surfaceGrip: [0, 255, 220, 110, 178]
+    } };
+  }
+
   class StuntExAssets extends root.StuntsAssets {
-    load() {
+    load(track = root.StuntExTrack) {
       this.geoCache = new Map();
-      this.shapes = root.StuntExTrack.shapes;
-      this.car = makeCar();
+      this.track = track;
+      this.shapes = track.shapes;
       this.horizon = desertHorizon();
       return this;
     }
-    loadTrack() { return root.StuntExTrack; }
-    loadCar() { return this.car; }
+    loadTrack() { return this.track; }
+    loadCar(id) { return id === 'sprint' ? makeSprint() : makeCar(); }
     loadHorizon() { return this.horizon; }
     loadDash() { return null; }
     // Road markings share edges with the asphalt, and body trim has its own depth.

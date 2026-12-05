@@ -20,13 +20,17 @@
     z += length * Math.cos(heading);
   }
 
-  function rightTurn(radius) {
+  function rightTurn(radius, bankDegrees = 0) {
     const arc = Math.PI / 2;
     const steps = Math.ceil(radius * arc / 3);
     const cx = x + radius * Math.cos(heading), cz = z - radius * Math.sin(heading);
     for (let i = 0; i < steps; i++) {
-      const a = heading + arc * i / steps;
-      points.push({ x: cx - radius * Math.cos(a), z: cz + radius * Math.sin(a), h: 0, curve: true });
+      const t = i / steps, a = heading + arc * t;
+      // Thirty-metre transitions ease both the banking angle and its rate to zero at the joints.
+      const blend = Math.min(1, radius * arc * Math.min(t, 1 - t) / 30);
+      const bank = Math.tan(bankDegrees * Math.PI / 180) * blend * blend * (3 - 2 * blend);
+      points.push({ x: cx - radius * Math.cos(a), z: cz + radius * Math.sin(a),
+        h: halfWidth * bank, bank, curve: true });
     }
     heading += arc;
     x = cx - radius * Math.cos(heading);
@@ -39,7 +43,7 @@
   }
 
   straight(216, d => [0, 3.4 * hump(d, 90, 42)]);
-  rightTurn(48);
+  rightTurn(48, 25);
   straight(120);
   rightTurn(48);
   straight(216, d => [18 * hump(d, 50, 124), 0]);
@@ -66,7 +70,8 @@
     };
   }
 
-  const surface = (p, side, h = p.h) => [p.x + side * p.dz, h, p.z - side * p.dx];
+  const roadHeight = (p, side) => p.h - side * (p.bank || 0);
+  const surface = (p, side, h = roadHeight(p, side)) => [p.x + side * p.dz, h, p.z - side * p.dx];
   // Split at intervals for the geometry cache and trackside TV camera positions.
   let quad;
   points.forEach((p, i) => {
@@ -86,7 +91,18 @@
       band(6.8, 7, '#f2e7d4');
       band(7, 8, kerb);
     }
-    if (p.h > 0.01 || next.h > 0.01) {
+    if (p.bank || next.bank) {
+      // The bank rises from its inside edge. A capped retaining wall follows the outside curb.
+      const outer = -halfWidth;
+      const h0 = roadHeight(p, outer), h1 = roadHeight(next, outer);
+      const cap0 = h0 + 1.4 * (p.bank || 0), cap1 = h1 + 1.4 * (next.bank || 0);
+      quad(surface(p, outer - .65, 0), surface(p, outer - .45, cap0),
+        surface(next, outer - .45, cap1), surface(next, outer - .65, 0), '#99735f');
+      quad(surface(p, outer, h0), surface(p, outer, cap0),
+        surface(next, outer, cap1), surface(next, outer, h1), '#e2c29f');
+      quad(surface(p, outer - .45, cap0), surface(p, outer, cap0),
+        surface(next, outer, cap1), surface(next, outer - .45, cap1), '#efdbc1');
+    } else if (p.h > 0.01 || next.h > 0.01) {
       for (const side of [-halfWidth, halfWidth]) {
         quad(surface(p, side, 0), surface(p, side), surface(next, side), surface(next, side, 0), '#ad6c4f');
       }
@@ -96,11 +112,12 @@
   // Outside posts mark the curves; amber posts mark the ramp approach.
   points.forEach((p, i) => {
     if (!(p.curve && i % 8 === 0) && i !== 27 && i !== 29) return;
-    const side = -11, height = p.curve ? 1.3 : 2.3;
+    const side = p.bank ? -halfWidth - .22 : -11, height = p.curve ? 1.3 : 2.3;
+    const foot = p.bank ? roadHeight(p, -halfWidth) + 1.4 * p.bank : 0;
     const mark = section('post-' + i, p, 'scenery');
     const board = (y0, y1, color, width) => mark(
-      surface(p, side - width, y0), surface(p, side + width, y0),
-      surface(p, side + width, y1), surface(p, side - width, y1), color);
+      surface(p, side - width, foot + y0), surface(p, side + width, foot + y0),
+      surface(p, side + width, foot + y1), surface(p, side - width, foot + y1), color);
     board(0, height, '#443e41', 0.12);
     board(height * .53, height, p.curve ? '#fff0c1' : '#ffa230', 0.45);
   });

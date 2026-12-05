@@ -1,0 +1,30 @@
+.stuntex-cockpit {
+  position: absolute;
+  inset: auto 0 0;
+  height: min(34%, 39vw, 350px);
+  pointer-events: none;
+  overflow: hidden;
+}
+.stuntex-cockpit[hidden] { display: none; }
+.stuntex-cockpit svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: Barlow, "Segoe UI", Arial, sans-serif;
+}
+@media (any-pointer: coarse), (max-width: 680px) {
+  .stuntex-cockpit {
+    --pedal-space: calc(54px + max(6px, env(safe-area-inset-bottom)));
+    bottom: var(--pedal-space);
+    height: min(32%, 43vw, 265px);
+    overflow: visible;
+  }
+  .stuntex-cockpit::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: var(--pedal-space);
+    background: linear-gradient(#1b2225, #101416);
+    border-top: 1px solid #44494a;
+  }
+}

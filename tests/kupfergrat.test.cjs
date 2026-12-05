@@ -6,20 +6,27 @@ global.addEventListener = () => {};
 global.ImageData = class {
   constructor(w, h) { this.data = new Uint8ClampedArray(w * h * 4); }
 };
-for (const name of ['math', 'physics', 'assets', 'game', 'free-scenery', 'free-track', 'free-assets']) {
+for (const name of ['math', 'physics', 'assets', 'game', 'free-scenery', 'free-track', 'track-editor-data', 'free-assets']) {
   require('../stunts/' + name + '.js');
 }
 
-test('Apex GT jumps the Kupfergrat crest and completes its checkpoints in order', async t => {
+async function loadRace(id, transmission = 'auto', track = StuntExTrack) {
   const game = new StuntsGame.Game({
-    assets: new StuntExAssets().load(),
+    assets: new StuntExAssets().load(track), transmission, quickRecovery: true,
     world: { buildTrack: track => track.layout, carModel: () => ({}), scene: { add() {} } },
     hud: { msg() {}, flash() {} },
   });
-  await game.load('kupfergrat', 'apex');
-  const path = StuntExTrack.path;
+  await game.load(track.id, id);
+  return game;
+}
+
+for (const [id, track] of [
+  ['apex', StuntExTrack], ['sprint', StuntExTrack], ['sprint', StuntExCustomTrack.build(StuntExCustomTrack.template())]
+]) test(id + ' finishes ' + track.name, async t => {
+  const game = await loadRace(id, 'auto', track);
+  const path = track.path;
   const endOfRunUp = path.findIndex(point => point[2] < path[0][2] - 165);
-  let closest = 0, airTime = 0;
+  let closest = 0, airTime = 0, timeOnBank = 0;
   const distance = point => Math.hypot(game.car.pos[0] - point[0], game.car.pos[2] - point[2]);
   // Follow the centreline using actual steering and pedals. Give the first straight
   // enough throttle for the crest and take the bends at a comfortable speed.
@@ -37,7 +44,7 @@ test('Apex GT jumps the Kupfergrat crest and completes its checkpoints in order'
     return { steer: Math.max(-1, Math.min(1, angle * 2.5)), throttle: game.car.speed < cruise ? 1 : 0,
       brake: game.car.speed > cruise + 0.5 ? 0.5 : 0 };
   };
-  const firstGate = StuntExTrack.checkpoints[0];
+  const firstGate = track.checkpoints[0];
   const gatePoint = (forward, side) => [
     firstGate.x + forward * firstGate.dx - side * firstGate.dz, 0,
     firstGate.z + forward * firstGate.dz + side * firstGate.dx,
@@ -45,13 +52,91 @@ test('Apex GT jumps the Kupfergrat crest and completes its checkpoints in order'
   game.checkGate(gatePoint(1, 0), gatePoint(-1, 0));
   game.checkGate(gatePoint(-1, 30), gatePoint(1, 30));
   assert.equal(game.nextCheckpoint, 0, 'backward crossings and shortcuts must not count');
-  for (let frame = 0; frame < 110 * 60 && game.mode !== 'finished'; frame++) {
+  for (let frame = 0; frame < 150 * 60 && game.mode !== 'finished'; frame++) {
     game.update(1 / 60);
     if (closest < endOfRunUp) airTime = Math.max(airTime, game.car.airTime);
+    if (game.car.local([1, 0, 0])[1] < -Math.sin(18 * Math.PI / 180) && game.car.wheels.every(w => w.load > 0)) {
+      timeOnBank += 1 / 60;
+    }
     assert.equal(game.car.crashed, false, 'crash at centreline point ' + closest);
   }
-  assert.ok(airTime > 0.12, 'all four wheels should leave the crest');
+  if (track === StuntExTrack) {
+    assert.ok(airTime > 0.12, 'all four wheels should leave the crest');
+    assert.ok(timeOnBank > 1, 'the car should lean into the bank with all four wheels in contact');
+  }
   assert.equal(game.mode, 'finished');
-  assert.equal(game.nextCheckpoint, StuntExTrack.checkpoints.length);
-  t.diagnostic(game.nextCheckpoint + ' gates in ' + game.time.toFixed(2) + ' s; ' + airTime.toFixed(2) + ' s airborne');
+  assert.equal(game.penalty, 0, 'a successful jump should never trigger a recovery');
+  assert.equal(game.nextCheckpoint, track.checkpoints.length);
+  t.diagnostic(game.nextCheckpoint + ' gates in ' + game.time.toFixed(2) + ' s; ' + airTime.toFixed(2) +
+    ' s airborne; ' + timeOnBank.toFixed(2) + ' s on the banking');
+});
+
+test('Kupfergrat has a smooth 25-degree bank in its collision surface', async () => {
+  const game = await loadRace('apex');
+  const angles = StuntExTrack.path.map((a, i, path) => {
+    const b = path[(i + 1) % path.length], mid = V.lerp(a, b, .5);
+    const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
+    const road = side => game.collision.raycast([mid[0] - side * dz / len, mid[1] + 12, mid[2] + side * dx / len], [0, -1, 0], 24);
+    const outer = road(-6), inner = road(6);
+    assert.equal(outer.surf, StuntsPhysics.SURF_ROAD);
+    assert.equal(inner.surf, StuntsPhysics.SURF_ROAD);
+    return Math.atan2(outer.p[1] - inner.p[1], 12) * 180 / Math.PI;
+  });
+  assert.ok(Math.max(...angles) > 24.9 && Math.max(...angles) < 25.1);
+  for (let i = 1; i < angles.length; i++) {
+    assert.ok(Math.abs(angles[i] - angles[i - 1]) < 4, 'banking should change gradually between road sections');
+  }
+});
+
+test('A/Z shift a manual gearbox through neutral and reverse without steering; automatic keeps its shift points', async () => {
+  const game = await loadRace('sprint', 'manual');
+  const key = (code, repeat = false) => game.onKey({code, repeat, preventDefault() {}}, true);
+  assert.equal(game.car.gear, 1);
+  key('KeyA');
+  key('KeyA', true);
+  assert.equal(game.car.gear, 2);
+  assert.equal(game.input().steer, 0);
+  for (let i = 0; i < 80; i++) game.update(1 / 60);
+  assert.equal(game.car.gear, 2, 'the selected gear holds at low RPM');
+  key('ArrowLeft');
+  assert.equal(game.input().steer, -1);
+  game.keys.clear();
+  key('KeyZ'); key('KeyZ'); key('KeyZ');
+  assert.equal(game.car.gear, -1);
+  game.mode = 'drive';
+  game.keys.add('ArrowUp');
+  for (let i = 0; i < 60; i++) game.update(1 / 60);
+  assert.ok(game.car.speed < -0.5);
+  const auto = await loadRace('apex');
+  auto.mode = 'drive';
+  auto.keys.add('ArrowUp');
+  for (let i = 0; i < 360; i++) auto.update(1 / 60);
+  assert.ok(auto.car.gear > 1, 'automatic upshift');
+});
+
+test('unstable and off-course cars immediately recover to the last level checkpoint and drive away', async () => {
+  const game = await loadRace('apex');
+  const gate = StuntExTrack.checkpoints[0];
+  game.mode = 'drive';
+  game.checkGate([gate.x - gate.dx, 0, gate.z - gate.dz], [gate.x + gate.dx, 0, gate.z + gate.dz]);
+  assert.equal(game.nextCheckpoint, 1);
+  const safe = game.safe.pos.slice();
+  assert.equal(safe[2], gate.z);
+  game.audio = {crash() { assert.fail('an automatic recovery must be silent'); }};
+  for (const accident of ['inverted', 'wall', 'offCourse', 'invalid']) {
+    if (accident === 'inverted') game.car.q = Q.axisAngle([0, 0, 1], Math.PI);
+    if (accident === 'wall') game.car.crash('wall');
+    if (accident === 'offCourse') game.car.pos[0] += 850;
+    if (accident === 'invalid') game.car.pos[2] = NaN;
+    const penalty = game.penalty;
+    game.update(1 / 60);
+    assert.deepEqual(game.car.pos, safe);
+    assert.equal(game.car.crashed, false);
+    assert.equal(game.mode, 'drive');
+    assert.equal(game.nextCheckpoint, 1);
+    game.keys.add('ArrowUp');
+    for (let i = 0; i < 90; i++) game.update(1 / 60);
+    assert.ok(game.car.speed > 2);
+    assert.equal(game.penalty, penalty + 3, 'one intervention per incident');
+  }
 });

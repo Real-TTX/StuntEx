@@ -77,6 +77,11 @@
     onKey(e, down) {
       if (e.target && /INPUT|SELECT/.test(e.target.tagName)) return;
       const k = e.code;
+      if (this.transmission === 'manual' && (k === 'KeyA' || k === 'KeyZ')) {
+        e.preventDefault();
+        if (down && !e.repeat && (this.mode === 'drive' || this.mode === 'countdown')) this.car?.shift(k === 'KeyA' ? 1 : -1);
+        return;
+      }
       if (down) this.keys.add(k); else this.keys.delete(k);
       if (/^Arrow|Space/.test(k)) e.preventDefault();
       if (!down) return;
@@ -102,6 +107,9 @@
       this.wheelMap = null;
       this.world.scene.add(this.model);
       this.car = new P.Car(this.carData.spec, this.collision);
+      this.car.manual = this.transmission === 'manual';
+      this.car.modelId = this.carData.id;
+      this.course = trk.path;
       this.checkpoints = trk.checkpoints;
       // track tiles for lap validation
       this.roadTiles = new Set();
@@ -121,17 +129,26 @@
       this.time = 0; this.acc = 0; this.mode = 'countdown'; this.count = 3.2;
       this.visited = new Set(); this.leftStart = false; this.crashTimer = 0;
       this.nextCheckpoint = 0;
+      this.recoveredAt = -Infinity;
       this.rec = []; this.replay = null; this.penalty = 0;
       this.hud.msg('');
     }
-    recover() {
+    recover(automatic = false) {
+      // Fall back to the grid if a recovery point itself prevents driving away.
+      if (this.quickRecovery && automatic && this.time - this.recoveredAt < 1) {
+        this.safe = { pos: this.startPos.slice(), yaw: this.startYaw, t: this.time };
+      }
+      if (this.quickRecovery) this.nextCheckpoint = this.safe.nextCheckpoint || 0;
+      this.recoveredAt = this.time;
       this.car.reset(this.safe.pos, this.safe.yaw);
+      this.chase = this.chaseDir = this.tvCam = null;
       this.penalty += 3;
       this.hud.flash('+3 s recovery');
     }
     input() {
       const k = this.keys, has = (...c) => c.some(x => k.has(x));
-      let steer = (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0);
+      let steer = Number(has('ArrowRight') || (!this.transmission && has('KeyD'))) -
+        Number(has('ArrowLeft') || (!this.transmission && has('KeyA')));
       let throttle = has('ArrowUp', 'KeyW') ? 1 : 0, brake = has('ArrowDown', 'KeyS') ? 1 : 0;
       const pad = (navigator.getGamepads ? [...navigator.getGamepads()] : []).find(p => p);
       if (pad) {
@@ -141,7 +158,7 @@
       }
       // holding brake at a standstill selects reverse, as in Stunts
       const reverse = brake > 0 && Math.abs(this.car.speed) < 1.5 && !throttle ? true : (this.car.gear === -1 && brake > 0);
-      if (reverse) { const t = brake; brake = throttle; throttle = t; }
+      if (reverse && !this.car.manual) { const t = brake; brake = throttle; throttle = t; }
       return { steer, throttle, brake, handbrake: has('Space'), reverse };
     }
     tile() { return [Math.floor(this.car.pos[0] / S / 1024), Math.floor(-this.car.pos[2] / S / 1024)]; }
@@ -156,7 +173,24 @@
       if (Math.abs(x * g.dz - z * g.dx) > g.halfWidth) return;
       this.nextCheckpoint++;
       if (this.nextCheckpoint === this.checkpoints.length) this.finish();
-      else this.safe = { pos: [g.x, g.y + 0.5, g.z], yaw: Math.atan2(-g.dx, -g.dz), t: this.time };
+      else {
+        const road = this.collision.raycast([g.x, g.y + 1, g.z], [0, -1, 0], 2);
+        if (road && road.surf !== P.SURF_GRASS && road.n[1] > 0.985) {
+          this.safe = { pos: [g.x, road.p[1] + 0.22, g.z], yaw: Math.atan2(-g.dx, -g.dz), t: this.time,
+            nextCheckpoint: this.nextCheckpoint };
+        }
+      }
+    }
+    farFromCourse() {
+      const [x, y, z] = this.car.pos;
+      // Project onto segments so long straights and elevated roads get the same margin.
+      return this.course.every((a, i) => {
+        const b = this.course[(i + 1) % this.course.length];
+        const dx = b[0] - a[0], dz = b[2] - a[2];
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
+        const height = y - (a[1] + t * (b[1] - a[1]));
+        return (x - a[0] - t * dx) ** 2 + (z - a[2] - t * dz) ** 2 > 32 ** 2 || height < -6 || height > 35;
+      });
     }
     update(dt) {
       if (this.mode === 'replay') { this.updateReplay(dt); return; }
@@ -167,6 +201,9 @@
       }
       const driving = this.mode === 'drive';
       const inp = driving ? this.input() : { steer: 0, throttle: 0, brake: 1, reverse: false };
+      if (this.quickRecovery && driving && (!this.car.pos.every(Number.isFinite) || !this.car.q.every(Number.isFinite))) {
+        this.recover(true); return;
+      }
       const before = this.car.pos;
       this.acc += dt;
       while (this.acc >= DT) {
@@ -174,9 +211,14 @@
         this.acc -= DT;
       }
       if (driving) this.time += dt;
+      if (this.quickRecovery && driving && (this.car.crashed || this.car.local([0, 1, 0])[1] < 0.15 ||
+          (this.course?.length && this.farFromCourse()))) {
+        this.recover(true);
+        return;
+      }
       // record at 30 Hz for replays
       if (this.mode !== 'countdown' && (this.rec.length === 0 || this.time - this.rec[this.rec.length - 1].t >= 1 / 30)) this.rec.push(this.snapshot());
-      if (this.car.crashed) {
+      if (this.car.crashed && !this.quickRecovery) {
         if (!this.crashTimer) { this.crashTimer = 2.2; this.hud.msg('CRASHED'); this.audio && this.audio.crash(); }
         this.crashTimer -= dt;
         if (this.crashTimer <= 0) { this.crashTimer = 0; this.recover(); this.hud.msg(''); }

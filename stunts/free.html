@@ -4,27 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#18242c">
-  <title>Kupfergrat · StuntEx</title>
+  <title>Zeitfahren · StuntEx</title>
   <link rel="icon" href="portal/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="free.css">
+  <link rel="stylesheet" href="cockpit.css">
   <script defer src="vendor/three/three.min.js"></script>
   <script defer src="math.js"></script>
   <script defer src="physics.js"></script>
   <script defer src="assets.js"></script>
   <script defer src="world.js"></script>
+  <script defer src="free-world.js"></script>
   <script defer src="audio.js"></script>
   <script defer src="game.js"></script>
   <script defer src="free-scenery.js"></script>
   <script defer src="free-track.js"></script>
+  <script defer src="track-editor-data.js"></script>
   <script defer src="free-assets.js"></script>
+  <script defer src="cockpit.js"></script>
   <script defer src="free.js"></script>
 </head>
 <body>
   <main class="race" aria-label="StuntEx Zeitfahren">
-    <canvas id="view" aria-label="Fahransicht der Strecke Kupfergrat"></canvas>
+    <canvas id="view" aria-label="Fahransicht"></canvas>
+    <div id="cockpit" hidden></div>
     <header class="top">
       <div class="timing panel">
-        <h1>Kupfergrat</h1>
+        <h1 id="track-name">Zeitfahren</h1>
         <span class="time-label" id="time-label">Rundenzeit</span>
         <strong class="clock" id="clock">0:00,00</strong>
         <div class="record">Bestzeit <span id="best">–</span></div>
@@ -44,7 +49,7 @@
       <div class="dashboard panel">
         <div class="speed-line"><strong id="speed">0</strong><span>km/h</span><div class="shift"><span>Gang</span><b id="gear">1</b></div></div>
         <div class="tach" title="Drehzahl"><i id="rpm"></i></div>
-        <div class="vehicle"><span>Apex GT</span><span id="view-name">Verfolgung</span></div>
+        <div class="vehicle"><span id="car-name"></span><span id="view-name">Cockpit</span></div>
       </div>
     </div>
     <div class="touch" aria-label="Fahrsteuerung">
@@ -52,17 +57,21 @@
         <button type="button" data-key="ArrowLeft" aria-label="Links lenken">◀</button>
         <button type="button" data-key="ArrowRight" aria-label="Rechts lenken">▶</button>
       </div>
+      <div id="shift-controls" hidden>
+        <button type="button" data-shift="-1" aria-label="Herunterschalten">Gang −</button>
+        <button type="button" data-shift="1" aria-label="Hochschalten">Gang +</button>
+      </div>
       <div class="pedals">
         <button type="button" data-key="ArrowDown" aria-label="Bremsen oder rückwärts fahren">Bremse</button>
         <button type="button" class="gas" data-key="ArrowUp" aria-label="Gas geben">Gas</button>
       </div>
     </div>
-    <a class="error-exit" href="./" id="error-exit" hidden>Zur Spielauswahl</a>
-    <noscript>Zum Fahren muss JavaScript aktiviert sein. <a href="./">Zur Spielauswahl</a></noscript>
+    <a class="error-exit" href="./" id="error-exit" hidden>Zur Garage</a>
+    <noscript>Zum Fahren muss JavaScript aktiviert sein. <a href="./">Zur Garage</a></noscript>
   </main>
   <dialog id="menu" aria-labelledby="menu-title">
     <div class="menu-body">
-      <p class="course">Kupfergrat · Apex GT</p>
+      <p class="course" id="race-setup"></p>
       <h2 id="menu-title">Pause</h2>
       <p class="result" id="result" hidden></p>
       <div class="menu-actions">
@@ -75,15 +84,17 @@
         <summary>Steuerung</summary>
         <dl>
           <div><dt>Gas / Bremse</dt><dd>↑ ↓ · W S</dd></div>
-          <div><dt>Lenken</dt><dd>← → · A D</dd></div>
+          <div><dt>Lenken</dt><dd>← →</dd></div>
+          <div id="shift-help" hidden><dt>Hoch- / herunterschalten</dt><dd>A / Z</dd></div>
           <div><dt>Handbremse</dt><dd>Leertaste</dd></div>
           <div><dt>Kamera wechseln</dt><dd>C · 1–4</dd></div>
           <div><dt>Zurücksetzen</dt><dd>R</dd></div>
           <div><dt>Pause</dt><dd>Esc</dd></div>
         </dl>
-        <p>Halte im Stand die Bremse, um rückwärts zu fahren. Passiere die Kontrollpunkte der Reihe nach und überquere die Ziellinie.</p>
+        <p id="reverse-help"></p>
+        <p>Passiere die Kontrollpunkte der Reihe nach und überquere die Ziellinie.</p>
       </details>
-      <a class="exit" href="./">← Zur Spielauswahl</a>
+      <a class="exit" href="./">← Zur Garage</a>
     </div>
   </dialog>
 </body>

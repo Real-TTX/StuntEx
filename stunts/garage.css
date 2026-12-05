@@ -1,0 +1,41 @@
+@font-face { font-family: Barlow Condensed; src: url("portal/barlow-condensed-800i.woff2") format("woff2"); font-display: swap; font-style: italic; font-weight: 800; }
+:root { color-scheme: dark; font: 16px/1.35 "Segoe UI", Arial, sans-serif; color: #fff6ea; background: #17191c; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; }
+.pit { position: relative; flex: 1; min-height: 58vh; min-height: max(20rem, 55svh); background: linear-gradient(90deg, #12121196, transparent 57%), url("portal/garage.webp") 55% 61% / cover no-repeat; display: flex; flex-direction: column; align-items: flex-start; }
+.portal { margin: clamp(1.1rem, 3vw, 2.8rem) clamp(1.2rem, 5vw, 5rem); padding: .5em .9em; border: 1px solid #ffffff50; border-radius: 2rem; background: #141412a8; font-size: .87rem; font-weight: 650; color: white; text-decoration: none; }
+.portal span { margin-right: .25em; }
+.title { margin: auto 0 clamp(2rem, 6vh, 5.5rem) clamp(1.2rem, 5vw, 5rem); }
+h1,h2 { margin: 0; }
+h1 { display: inline-block; font: italic 800 clamp(5rem, 12.8vw, 13rem)/.87 "Barlow Condensed", Impact, sans-serif; letter-spacing: -.055em; text-transform: uppercase; text-shadow: 0 4px 24px #120e0c65; }
+h1 span { color: #ff6a46; }
+.setup { position: relative; background: #181b1e; padding: clamp(1.2rem, 3vw, 2.7rem) clamp(1.2rem, 5vw, 5rem) max(1.6rem, env(safe-area-inset-bottom)); border-top: 3px solid #fb6b46; }
+.setup-inner { max-width: 90rem; margin-inline: auto; }
+.row-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: clamp(.85rem, 2.2vw, 1.8rem); }
+h2 { font: italic 800 clamp(1.7rem, 3.3vw, 3.3rem)/1.1 "Barlow Condensed", Impact, sans-serif; text-transform: uppercase; }
+.row-heading a { color: #ffd2aa; font-weight: 650; text-decoration: none; }
+.row-heading a:hover, .portal:hover { color: #fff; text-decoration: underline; }
+.options { display: grid; align-items: end; grid-template-columns: repeat(3,minmax(0,1fr)) minmax(12rem,1.05fr); gap: clamp(.65rem, 1.75vw, 1.5rem); }
+label { display: grid; gap: .35rem; font-size: .75rem; font-weight: 700; color: #cbc8c4; letter-spacing: .06em; text-transform: uppercase; }
+select, button { height: 3.55rem; width: 100%; padding: 0 .85rem; border: 1px solid #595b5c; border-radius: 3px; background: #24292c; color: #fff; font: 650 1.05rem "Segoe UI",sans-serif; cursor: pointer; }
+button { display: flex; align-items: center; justify-content: center; gap: .75rem; background: #ff754c; color: #211710; border-color: #ff916b; font-weight: 750; }
+button:hover { background: #ff9368; }
+button i { width: 1rem; height: .85rem; transform: skew(-9deg); background: conic-gradient(#2c211b 25%, transparent 0 50%, #2c211b 0 75%, transparent 0) 0 0/7px 7px; }
+:focus-visible { outline: 3px solid #ffe3a2; outline-offset: 3px; }
+@media (max-width: 730px) {
+  .options { grid-template-columns: 1fr 1fr; }
+  .pit { min-height: 43svh; background-position: 64% center; }
+  .title { margin-bottom: 1.4rem; }
+  .row-heading a { font-size: .9rem; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .pit { min-height: 10rem; }
+  .portal { margin-block: .5rem; }
+  .title { margin-bottom: .75rem; }
+  h1 { font-size: 4.3rem; }
+  .setup { padding-block: .65rem; }
+  .row-heading { margin-bottom: .5rem; }
+  .options { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  select,button { height: 2.75rem; }
+}

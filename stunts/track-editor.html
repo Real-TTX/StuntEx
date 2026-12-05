@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#141e26">
+  <title>Streckeneditor · StuntEx</title>
+  <link rel="icon" href="portal/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="track-editor.css">
+  <script defer src="track-editor-data.js"></script>
+  <script defer src="track-editor.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a class="back" href="./">‹ StuntEx</a>
+      <h1>Streckeneditor</h1>
+      <button id="test" class="primary" type="button">Testfahrt <span aria-hidden="true">↗</span></button>
+    </header>
+    <div class="workspace">
+      <section class="drawing" aria-labelledby="plan-name">
+        <div class="plan-bar"><h2 id="plan-name">Höhenring</h2><span id="length"></span></div>
+        <canvas id="plan" tabindex="0" aria-label="Streckenplan. Mit Tab zu den Punktwerkzeugen wechseln oder den gewählten Punkt mit den Pfeiltasten verschieben."></canvas>
+        <p id="hint">Ziehe einen Punkt, um die Strecke zu verändern.</p>
+        <div class="legend"><span><i class="start"></i> Start / Ziel</span><span><i class="ramp"></i> Rampe</span></div>
+      </section>
+      <aside>
+        <section>
+          <h2>Strecke</h2>
+          <label for="track-name">Name</label>
+          <input id="track-name" maxlength="50" autocomplete="off">
+          <div class="pair"><button type="button" id="save">Speichern</button><button type="button" id="new">Neue Strecke</button></div>
+          <label for="library">Gespeicherte Strecken</label>
+          <select id="library"><option value="">Strecke laden …</option></select>
+        </section>
+        <section>
+          <h2>Streckenpunkte</h2>
+          <div class="point-select">
+            <button type="button" id="prev" aria-label="Vorheriger Punkt">‹</button>
+            <span id="point" aria-live="polite">Punkt 1</span>
+            <button type="button" id="next" aria-label="Nächster Punkt">›</button>
+          </div>
+          <div class="pair"><button type="button" id="add" aria-pressed="false">+ Einfügen</button><button type="button" id="remove">Entfernen</button></div>
+          <label class="ramp-toggle"><input type="checkbox" id="ramp"> Rampe im nächsten Abschnitt</label>
+          <button type="button" id="start" class="start-button">Als Start / Ziel setzen</button>
+        </section>
+        <p class="feedback" id="status" role="status" aria-live="polite"></p>
+      </aside>
+    </div>
+    <noscript>Für den Streckeneditor muss JavaScript aktiviert sein.</noscript>
+  </main>
+</body>
+</html>

@@ -48,24 +48,60 @@ globalThis.StuntExScenery = function (shapes, placements, path) {
   for (const z of [-8.8, 0, 8.8]) stand.box(4.2, 0, z, .22, 5.6, .22, '#565361');
   stand.box(2.0, 5.55, 0, 5.1, .28, 20, '#ead2a2', '#a76443');
 
-  // Eroded sandstone columns share irregular ledges but vary in width and profile.
+  function tint(rgb, factor) {
+    return '#' + rgb.map(c => Math.round(Math.min(255, c * factor)).toString(16).padStart(2, '0')).join('');
+  }
+
+  // Bedding planes stay continuous around the bluff. Narrow overhangs cast warmer,
+  // darker bands, while vertical fractures break individual faces at different depths.
   function mesa(name, radius, height, phase) {
     const rock = model(name);
-    const shades = ['#9a584b', '#bb7458', '#d29065', '#ae6751', '#dc9f70', '#e3b58a'];
-    const radii = [1, .83, .87, .70, .69, .54, .51];
-    const heights = [0, .22, .29, .51, .57, .87, 1];
-    const rings = radii.map((factor, level) => Array.from({length: 8}, (_, i) => {
-      const a = i * Math.PI / 4 + phase;
-      const r = radius * factor * (1 + .13 * Math.sin(3 * a) + .11 * Math.cos(5 * a));
-      return [r * Math.cos(a) + level * .25, heights[level] * height, r * Math.sin(a) * .72];
+    const sandstone = [184, 119, 87], shale = [150, 88, 68], silt = [213, 160, 113], top = [227, 181, 133];
+    const beds = [
+      [0, 1.10, sandstone], [.11, .87, sandstone], [.23, .79, shale], [.255, .84, silt],
+      [.295, .80, sandstone], [.43, .76, sandstone], [.49, .69, shale], [.515, .72, silt],
+      [.55, .70, sandstone], [.72, .62, shale], [.74, .66, silt], [.775, .63, sandstone],
+      [.90, .60, sandstone], [.965, .56, silt], [1, .50, top],
+    ];
+    const sides = 23;
+    const angles = Array.from({length: sides}, (_, i) => phase + (i + .17 * Math.sin(4.31 * i + phase)) * 2 * Math.PI / sides);
+    const rings = beds.map(([y, factor], tier) => angles.map(a => {
+      const ridge = 1 + .20 * Math.sin(3 * a + phase) + .11 * Math.cos(5 * a - phase);
+      const notch = .17 * Math.max(0, Math.cos(6 * a + phase * 3 + .9 * y)) ** 4;
+      const ledge = [3, 7, 10].includes(tier) ? .035 * Math.sin(3 * a + 8 * y + phase) : 0;
+      const r = radius * (factor + ledge) * (ridge - notch + .047 * Math.sin(7 * a + y * 4));
+      const slope = .057 * Math.sin(a + phase) + .024 * Math.cos(3 * a + y);
+      const crownNotch = Math.max(0, y - .78) * Math.max(0, Math.cos(3 * a + phase)) * .34;
+      return [r * Math.cos(a) + radius * y * .16, height * (y - crownNotch + Math.min(y * 6, 1) * slope), r * Math.sin(a) * .77];
     }));
-    for (let tier = 0; tier < rings.length - 1; tier++) {
-      for (let i = 0; i < 8; i++) {
-        const j = (i + 1) % 8;
-        rock.face([rings[tier][i], rings[tier][j], rings[tier+1][j], rings[tier+1][i]], shades[tier]);
+    for (let tier = 0; tier < beds.length - 1; tier++) {
+      for (let i = 0; i < sides; i++) {
+        const j = (i + 1) % sides, a = angles[i];
+        const exposure = .93 + .14 * Math.cos(a + phase + .6) + .04 * Math.sin(3 * a + .17 * tier);
+        const palette = beds[tier][2];
+        const low = rings[tier], high = rings[tier + 1];
+        rock.face([low[i], low[j], high[j]], tint(palette, exposure));
+        rock.face([low[i], high[j], high[i]], tint(palette, exposure + .025 * Math.sin(i + tier)));
       }
     }
-    rock.face(rings[rings.length - 1], '#edcba2');
+    const rim = rings.at(-1), crown = [radius * .13, height * 1.012, radius * .06];
+    rim.forEach((v, i) => rock.face([v, rim[(i + 1) % sides], crown], tint(top, .98 + .035 * Math.cos(angles[i]))));
+    // Two attached buttresses taper at different heights and interrupt the bedding.
+    for (const [angle, tall] of [[phase + .3, .64], [phase + 2.8, .38]]) {
+      const cx = radius * .68 * Math.cos(angle), cz = radius * .54 * Math.sin(angle);
+      const profiles = [[0, .48], [.20, .33], [.56, .26], [.83, .21], [1, .14]];
+      const ribs = profiles.map(([y, w]) => Array.from({length: 9}, (_, i) => {
+        const a = angle + i * Math.PI * 2 / 9;
+        const r = radius * w * (1 + .21 * Math.sin(4 * a + phase));
+        return [cx + r * Math.cos(a), height * tall * y * (1 + .065 * Math.cos(2 * a)), cz + .77 * r * Math.sin(a)];
+      }));
+      for (let k = 0; k < ribs.length - 1; k++) for (let i = 0; i < 9; i++) {
+        const j = (i + 1) % 9;
+        rock.face([ribs[k][i], ribs[k][j], ribs[k+1][j], ribs[k+1][i]],
+          tint(k === 3 ? silt : sandstone, .91 + .14 * Math.cos(angle + i * Math.PI * 2 / 9)));
+      }
+      rock.face(ribs.at(-1), tint(silt, .99));
+    }
   }
   mesa('sandstone-stack', 13, 24, .12);
   mesa('sandstone-bluff', 28, 17, .49);
@@ -81,4 +117,57 @@ globalThis.StuntExScenery = function (shapes, placements, path) {
     [288, 80, 'sandstone-stack', 23], [275, -34, 'sandstone-bluff', 201],
     [109, -97, 'sandstone-stack', 152], [85, -98, 'sandstone-bluff', 92],
   ]) place(shape, x + dx, z + dz, rotation);
+
+  // Gravel and saltbush share one mesh for the whole course. All dimensions below
+  // are metres relative to the starting arch; the foliage never enters the road.
+  const shoulder = model('shoulder-details');
+  let seed = 71945;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  function stone(cx, cz, size) {
+    const phase = random() * Math.PI * 2, base = [], rim = [];
+    for (let i = 0; i < 6; i++) {
+      const a = phase + i * Math.PI / 3, radius = size * (.75 + random() * .28);
+      const dx = radius * Math.cos(a), dz = radius * Math.sin(a) * .72;
+      base.push([cx + dx, -.04, cz + dz]);
+      rim.push([cx + dx * .68, size * (.35 + random() * .28), cz + dz * .68]);
+    }
+    const color = random() < .5 ? [159, 121, 93] : [182, 146, 104];
+    for (let i = 0; i < 6; i++) {
+      const j = (i + 1) % 6;
+      shoulder.face([base[i], base[j], rim[j], rim[i]], tint(color, .90 + .12 * Math.cos(phase + i)));
+      shoulder.face([rim[i], rim[j], [cx + size * .12, size * .56, cz]], tint(color, 1.03 + .03 * Math.cos(phase + i)));
+    }
+  }
+  function shrub(cx, cz, size) {
+    const phase = random() * 2 * Math.PI;
+    for (let i = 0; i < 7; i++) {
+      const a = phase + i * 2.4, dx = Math.cos(a), dz = Math.sin(a);
+      const reach = size * (.35 + random() * .55), h = size * (.35 + random() * .5);
+      const knee = [cx + dx * reach * .28, h * .53, cz + dz * reach * .28];
+      const tip = [cx + dx * reach, h, cz + dz * reach];
+      const tw = size * .035, leaf = size * .13;
+      shoulder.face([[cx - dz * tw, 0, cz + dx * tw], [cx + dz * tw, 0, cz - dx * tw], knee], '#705f46');
+      shoulder.face([[knee[0] - dz * tw, knee[1], knee[2] + dx * tw], [knee[0] + dz * tw, knee[1], knee[2] - dx * tw], tip], '#786d4d');
+      const mid = [(knee[0] + tip[0]) / 2, h * .75, (knee[2] + tip[2]) / 2];
+      const color = i % 2 ? '#88875b' : '#9d9366';
+      for (const side of [-1, 1]) {
+        shoulder.face([mid, [tip[0] - dx * leaf, h - leaf * .3, tip[2] - dz * leaf],
+          [mid[0] + side * dz * leaf, h + leaf * .7, mid[2] - side * dx * leaf]], color);
+      }
+    }
+  }
+  for (let i = 4; i < path.length; i += 6 + Math.floor(random() * 6)) {
+    const p = path[i], q = path[(i + 1) % path.length];
+    const dx = q[0] - p[0], dz = -(q[2] - p[2]), len = Math.hypot(dx, dz) || 1;
+    const side = i < 24 ? -1 : random() < .5 ? -1 : 1;
+    const offset = side * (13 + random() * 5);
+    const cx = p[0] - x + offset * dz / len, cz = -p[2] - z - offset * dx / len;
+    stone(cx, cz, .32 + random() * .55);
+    stone(cx + dx / len * 1.2, cz + dz / len * 1.2, .15 + random() * .25);
+    if (random() < .65) shrub(cx + dx / len * 2.6, cz + dz / len * 2.6, .65 + random() * .55);
+  }
+  place('shoulder-details', x, z);
 };

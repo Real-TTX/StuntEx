@@ -79,7 +79,17 @@
       this.q = Q.axisAngle([0, 1, 0], yaw);
       this.gear = 1; this.rpm = this.spec.idleRpm; this.shiftTimer = 0; this.steer = 0;
       this.crashed = false; this.airTime = 0; this.speed = 0; this.surface = SURF_ROAD;
-      for (const w of this.wheels) { w.comp = w.prevComp = 0; w.contact = null; }
+      for (const w of this.wheels) {
+        w.comp = w.prevComp = w.spin = w.spinRate = w.load = w.slip = 0;
+        w.contact = null;
+      }
+    }
+    shift(direction) {
+      if (!this.manual || (direction !== 1 && direction !== -1)) return;
+      const next = Math.max(-1, Math.min(this.gearRatios.length, this.gear + direction));
+      if (next === this.gear || (next === -1 && this.speed > 1.5) || (next === 1 && this.speed < -1.5)) return;
+      this.gear = next;
+      this.shiftTimer = 0.15;
     }
     torqueAt(rpm) {
       const t = this.spec.torque, f = rpm / 128, i = Math.floor(f);
@@ -100,13 +110,18 @@
       // automatic gearbox using the car's own shift points
       const rears = this.wheels.filter(w => w.rear && w.load > 0);
       const rearSpin = rears.length ? rears.reduce((s, w) => s + (w.spinRate || 0), 0) / rears.length : vLong / this.radius;
-      if (inp.reverse) this.gear = -1;
-      else if (this.gear === -1 && !inp.reverse) this.gear = 1;
-      const ratio = this.gear === -1 ? this.gearRatios[0] * 1.1 : this.gearRatios[this.gear - 1];
+      if (!this.manual) {
+        if (inp.reverse) this.gear = -1;
+        else if (this.gear === -1) this.gear = 1;
+      }
+      const ratio = this.gear === -1 ? this.gearRatios[0] * 1.1 : (this.gearRatios[this.gear - 1] || 0);
       const wheelRpm = Math.abs(rearSpin) * 60 / (2 * Math.PI);
-      this.rpm = Math.max(this.spec.idleRpm, wheelRpm * ratio * this.finalDrive);
+      if (this.gear === 0) {
+        const targetRpm = this.spec.idleRpm + inp.throttle * (this.spec.maxRpm - this.spec.idleRpm);
+        this.rpm += (targetRpm - this.rpm) * (1 - Math.exp(-4 * dt));
+      } else this.rpm = Math.max(this.spec.idleRpm, wheelRpm * ratio * this.finalDrive);
       if (this.shiftTimer > 0) this.shiftTimer -= dt;
-      else if (this.gear > 0) {
+      else if (!this.manual && this.gear > 0) {
         if (this.rpm > this.spec.upshiftRpm && this.gear < this.gearRatios.length) { this.gear++; this.shiftTimer = 0.18; }
         else if (this.rpm < this.spec.downshiftRpm * 0.62 && this.gear > 1) { this.gear--; this.shiftTimer = 0.12; }
       }

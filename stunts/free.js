@@ -16,10 +16,17 @@
   resize();
   window.addEventListener('resize', resize);
 
-  const track = StuntExTrack;
-  const assets = await new StuntExAssets().load();
-  const world = new StuntsWorld(assets, renderer);
+  const choice = new URLSearchParams(location.search);
+  const carId = choice.get('car') === 'sprint' ? 'sprint' : 'apex';
+  const transmission = choice.get('gear') === 'manual' ? 'manual' : 'auto';
+  const manual = transmission === 'manual';
+  const custom = choice.get('track') === 'custom' ? window.StuntExCustomTrack?.load() : null;
+  const track = custom || StuntExTrack;
+  const assets = await new StuntExAssets().load(track);
+  const world = new StuntExWorld(assets, renderer);
   const audio = new StuntsAudio();
+  const cockpitPanel = byId('cockpit');
+  const cockpit = new StuntExCockpit(cockpitPanel);
   const menu = byId('menu');
   const resumeButton = byId('resume');
   const timeDisplay = byId('clock');
@@ -28,16 +35,20 @@
   const revDisplay = byId('rpm');
   const gateDisplay = byId('gates');
   const viewDisplay = byId('view-name');
-  const viewNames = { chase: 'Verfolgung', cockpit: 'Cockpit', tv: 'Strecke', orbit: 'Rundblick' };
+  const viewNames = { cockpit: 'Cockpit', chase: 'Verfolgung', tv: 'Strecke', orbit: 'Rundblick' };
   const views = Object.keys(viewNames);
   const formatTime = seconds => StuntsGame.fmt(seconds).replace('.', ',');
-  const bestKey = 'stuntex:zeitfahren:' + track.id + ':apex';
+  const bestKey = 'stuntex:zeitfahren:' + track.id + ':' + carId;
   let best = Infinity;
-  try {
-    const stored = Number(localStorage.getItem(bestKey));
-    if (Number.isFinite(stored) && stored > 0) best = stored;
-  } catch { /* The race also works with storage disabled. */ }
-  if (Number.isFinite(best)) byId('best').textContent = formatTime(best);
+  function readBest() {
+    try {
+      const stored = Number(localStorage.getItem(bestKey));
+      if (Number.isFinite(stored) && stored > 0) best = Math.min(best, stored);
+    } catch { /* The race also works with storage disabled. */ }
+    if (Number.isFinite(best)) byId('best').textContent = formatTime(best);
+  }
+  readBest();
+  window.addEventListener('storage', event => { if (event.key === bestKey) readBest(); });
 
   let flashTimer;
   function flash(text) {
@@ -48,8 +59,7 @@
     flashTimer = setTimeout(() => { label.hidden = true; }, 2500);
   }
   function showMessage(text) {
-    const words = { GO: 'Los!', CRASHED: 'Unfall' };
-    const message = words[text] || text;
+    const message = text === 'GO' ? 'Los!' : text;
     if (notice.textContent !== message) notice.textContent = message;
   }
   function cycleView() {
@@ -109,11 +119,15 @@
     },
     update(race) {
       speedDisplay.textContent = Math.round(race.car.kmh);
-      gearDisplay.textContent = race.car.gear === -1 ? 'R' : race.car.gear;
+      gearDisplay.textContent = race.car.gear === -1 ? 'R' : race.car.gear || 'N';
       const revs = Math.min(1, race.car.rpm / race.carData.spec.maxRpm);
       revDisplay.style.transform = 'scaleX(' + revs.toFixed(2) + ')';
       if (race.mode !== 'replay') timeDisplay.textContent = formatTime(race.time + race.penalty);
       viewDisplay.textContent = viewNames[race.view];
+      const inside = race.view === 'cockpit';
+      cockpitPanel.hidden = !inside;
+      cockpitPanel.parentElement.classList.toggle('cockpit-view', inside);
+      if (inside) cockpit.update(race.car);
       gateDisplay.textContent = race.mode === 'replay' ? '–' : (race.nextCheckpoint || 0) + '/' + track.checkpoints.length;
       drawMap(race);
     },
@@ -142,6 +156,7 @@
     finish() {
       this.mode = 'finished';
       const total = this.time + this.penalty;
+      readBest();
       const improved = total < best;
       if (improved) {
         best = total;
@@ -153,14 +168,30 @@
       openMenu();
     }
   }
-  const game = new TimeTrial({ assets, world, renderer, camera, hud, audio });
-  await game.load(track.id, 'apex');
+  const game = new TimeTrial({ assets, world, renderer, camera, hud, audio, transmission, quickRecovery: true });
+  await game.load(track.id, carId);
+  game.view = 'cockpit';
+  document.title = track.name + ' · StuntEx';
+  byId('track-name').textContent = track.name;
+  byId('car-name').textContent = game.carData.name;
+  byId('race-setup').textContent = [track.name, game.carData.name, manual ? 'Handschaltung' : 'Automatik'].join(' · ');
+  byId('shift-help').hidden = byId('shift-controls').hidden = !manual;
+  byId('reverse-help').textContent = manual ? 'Schalte im Stand mit Z über den Leerlauf in R. Gib dann Gas, um rückwärts zu fahren.' :
+    'Halte im Stand die Bremse, um rückwärts zu fahren.';
   notice.classList.remove('busy');
-  if (!matchMedia('(any-pointer: coarse)').matches && innerWidth > 680) flash('↑ Gas · ↓ Bremse · ← → Lenken');
+  if (choice.get('track') === 'custom' && !custom) flash('Keine eigene Strecke gespeichert. Du fährst auf Kupfergrat.');
+  else if (!matchMedia('(any-pointer: coarse)').matches && innerWidth > 680) {
+    flash(manual ? '↑ Gas · ← → Lenken · A / Z Schalten' : '↑ Gas · ↓ Bremse · ← → Lenken');
+  }
 
   // Keep simultaneous steering and throttle independent, including cancelled touches.
   const touches = new Map();
   const drivingButtons = [...document.querySelectorAll('[data-key]')];
+  for (const button of document.querySelectorAll('[data-shift]')) {
+    button.addEventListener('click', () => {
+      if (!menu.open && game.mode !== 'replay') game.car.shift(Number(button.dataset.shift));
+    });
+  }
   for (const button of drivingButtons) {
     const key = button.dataset.key;
     button.addEventListener('pointerdown', event => {
@@ -206,7 +237,7 @@
     clearInput();
     byId('flash').hidden = true;
     byId('time-label').textContent = 'Rundenzeit';
-    game.view = 'chase';
+    game.view = 'cockpit';
     game.restart();
     if (menu.open) closeMenu();
   }
