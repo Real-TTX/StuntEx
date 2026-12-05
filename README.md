@@ -1,6 +1,6 @@
 # StuntEx
 
-StuntEx ist ein eigenständiges 3D-Stuntrennspiel für MatGame, inspiriert von den Cockpitrennen und dem Streckenbau der frühen 1990er. MatGame liefert Spiel, Fahrzeuge, Landschaft und Ton selbst aus. In der Garage wählst du einen Wagen, ein Getriebe und den Kurs. **Losfahren** startet das Rennen im HD-Cockpit. [Garage öffnen](https://games.rltx.de/stuntex/) · [Direkt ins Zeitfahren](https://games.rltx.de/stuntex/fahren)
+StuntEx ist ein eigenständiges 3D-Stuntrennspiel für MatGame, inspiriert von den Cockpitrennen und dem Streckenbau der frühen 1990er. Wähle im Hauptmenü einen Wagen, das Getriebe und die Strecke. **Losfahren** startet das Zeitfahren mit Countdown und Bestzeit. **Freie Fahrt** beginnt sofort und bleibt auch nach der Ziellinie offen. [Hauptmenü öffnen](https://games.rltx.de/stuntex/) · [Direkt ins Zeitfahren](https://games.rltx.de/stuntex/fahren)
 
 ## Fahren
 
@@ -11,7 +11,7 @@ StuntEx ist ein eigenständiges 3D-Stuntrennspiel für MatGame, inspiriert von d
 
 ## Eigene Strecken
 
-Öffne in der Garage den **Streckeneditor**. Verschiebe Punkte auf der Karte, setze den Start und füge Rampen hinzu. Speichere den Rundkurs unter einem Namen oder starte gleich eine **Testfahrt**. Gespeicherte Kurse lassen sich später im selben Browser wieder öffnen. [Streckeneditor öffnen](https://games.rltx.de/stuntex/editor)
+Öffne im Hauptmenü den **Streckeneditor**. Verschiebe Punkte auf der Karte, setze den Start und füge Rampen hinzu. Speichere den Rundkurs unter einem Namen oder starte gleich eine **Testfahrt**. Alle gespeicherten Kurse stehen im selben Browser im Hauptmenü zur Auswahl. [Streckeneditor öffnen](https://games.rltx.de/stuntex/editor)
 
 ## Entwicklung
 

@@ -4,7 +4,9 @@
   const canvas = byId('plan'), ctx = canvas.getContext('2d');
   const nameInput = byId('track-name'), library = byId('library'), status = byId('status');
   const initial = api.library();
-  let track = initial.tracks.find(t => t.key === initial.selected) || api.template();
+  const selection = new URLSearchParams(location.search);
+  const course = selection.get('course') ?? initial.selected;
+  let track = initial.tracks.find(t => t.key === course) || api.template();
   let key = track.key || null, point = 0, adding = false, dirty = false, drag = null;
   let samples, error;
 
@@ -178,8 +180,9 @@
   byId('save').addEventListener('click', save);
   byId('test').addEventListener('click', () => {
     if (!save()) return;
-    const selection = new URLSearchParams(location.search), url = new URL('fahren', location.href);
+    const url = new URL('fahren', location.href);
     url.searchParams.set('track', 'custom');
+    url.searchParams.set('mode', 'free');
     for (const [param, values] of [['car', ['apex', 'sprint']], ['gear', ['auto', 'manual']]]) {
       const value = selection.get(param);
       if (values.includes(value)) url.searchParams.set(param, value);

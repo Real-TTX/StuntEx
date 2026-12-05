@@ -126,7 +126,7 @@
       this.startYaw = -st.rot * ANG;
       this.car.reset(this.startPos, this.startYaw);
       this.safe = { pos: this.startPos.slice(), yaw: this.startYaw, t: 0 };
-      this.time = 0; this.acc = 0; this.mode = 'countdown'; this.count = 3.2;
+      this.time = 0; this.acc = 0; this.mode = this.practice ? 'drive' : 'countdown'; this.count = 3.2;
       this.visited = new Set(); this.leftStart = false; this.crashTimer = 0;
       this.nextCheckpoint = 0;
       this.recoveredAt = -Infinity;
@@ -142,8 +142,8 @@
       this.recoveredAt = this.time;
       this.car.reset(this.safe.pos, this.safe.yaw);
       this.chase = this.chaseDir = this.tvCam = null;
-      this.penalty += 3;
-      this.hud.flash('+3 s recovery');
+      if (!this.practice) this.penalty += 3;
+      this.hud.flash(this.practice ? 'Zurückgesetzt' : '+3 s recovery');
     }
     input() {
       const k = this.keys, has = (...c) => c.some(x => k.has(x));
@@ -172,13 +172,14 @@
       const z = before[2] + (after[2] - before[2]) * t - g.z;
       if (Math.abs(x * g.dz - z * g.dx) > g.halfWidth) return;
       this.nextCheckpoint++;
-      if (this.nextCheckpoint === this.checkpoints.length) this.finish();
-      else {
-        const road = this.collision.raycast([g.x, g.y + 1, g.z], [0, -1, 0], 2);
-        if (road && road.surf !== P.SURF_GRASS && road.n[1] > 0.985) {
-          this.safe = { pos: [g.x, road.p[1] + 0.22, g.z], yaw: Math.atan2(-g.dx, -g.dz), t: this.time,
-            nextCheckpoint: this.nextCheckpoint };
-        }
+      if (this.nextCheckpoint === this.checkpoints.length) {
+        if (!this.practice) { this.finish(); return; }
+        this.nextCheckpoint = 0;
+      }
+      const road = this.collision.raycast([g.x, g.y + 1, g.z], [0, -1, 0], 2);
+      if (road && road.surf !== P.SURF_GRASS && road.n[1] > 0.985) {
+        this.safe = { pos: [g.x, road.p[1] + 0.22, g.z], yaw: Math.atan2(-g.dx, -g.dz), t: this.time,
+          nextCheckpoint: this.nextCheckpoint };
       }
     }
     farFromCourse() {
@@ -217,7 +218,8 @@
         return;
       }
       // record at 30 Hz for replays
-      if (this.mode !== 'countdown' && (this.rec.length === 0 || this.time - this.rec[this.rec.length - 1].t >= 1 / 30)) this.rec.push(this.snapshot());
+      if (!this.practice && this.mode !== 'countdown' &&
+          (this.rec.length === 0 || this.time - this.rec[this.rec.length - 1].t >= 1 / 30)) this.rec.push(this.snapshot());
       if (this.car.crashed && !this.quickRecovery) {
         if (!this.crashTimer) { this.crashTimer = 2.2; this.hud.msg('CRASHED'); this.audio && this.audio.crash(); }
         this.crashTimer -= dt;

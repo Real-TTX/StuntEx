@@ -10,16 +10,19 @@ test('named courses round-trip independently; geometry and ramp edits change the
     configurable: true, value: { getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value) }
   });
   try {
-    assert.equal(editor.selectedName(), null);
+    assert.equal(editor.library().selected, null);
     const design = editor.template();
     const first = editor.save(design);
     const initial = editor.load();
-    assert.equal(editor.selectedName(), 'Höhenring');
+    assert.equal(initial.name, 'Höhenring');
     assert.ok(initial.path.some(p => p[1] > 2));
     design.name = 'Meine Runde';
     const second = editor.save(design);
     assert.notEqual(first, second);
     assert.equal(editor.load().id, initial.id, 'renaming does not change the road');
+    assert.equal(editor.load(first).name, 'Höhenring');
+    assert.equal(editor.load(second).name, 'Meine Runde');
+    assert.equal(editor.load('unknown-key'), null);
     design.points[0].ramp = false;
     editor.save(design, second);
     const flat = editor.load();

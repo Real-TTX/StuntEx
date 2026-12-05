@@ -30,9 +30,12 @@
     <header class="top">
       <div class="timing panel">
         <h1 id="track-name">Zeitfahren</h1>
-        <span class="time-label" id="time-label">Rundenzeit</span>
-        <strong class="clock" id="clock">0:00,00</strong>
-        <div class="record">Bestzeit <span id="best">–</span></div>
+        <div id="times">
+          <span class="time-label" id="time-label">Rundenzeit</span>
+          <strong class="clock" id="clock">0:00,00</strong>
+          <div class="record">Bestzeit <span id="best">–</span></div>
+        </div>
+        <span class="time-label" id="practice-label" hidden>Freie Fahrt</span>
       </div>
       <div class="commands" aria-label="Rennoptionen">
         <button type="button" class="command" id="camera" disabled title="Kamera wechseln (C)"><span class="camera-icon" aria-hidden="true"></span><span class="camera-text">Kamera</span></button>
@@ -44,7 +47,7 @@
     <div class="instruments" aria-label="Fahrdaten">
       <div class="map panel">
         <canvas id="map" width="270" height="144" aria-label="Streckenkarte mit Fahrzeugposition und nächstem Kontrollpunkt"></canvas>
-        <div class="map-legend"><span>Kontrollpunkte</span><strong id="gates">–</strong></div>
+        <div class="map-legend" id="map-legend"><span>Kontrollpunkte</span><strong id="gates">–</strong></div>
       </div>
       <div class="dashboard panel">
         <div class="speed-line"><strong id="speed">0</strong><span>km/h</span><div class="shift"><span>Gang</span><b id="gear">1</b></div></div>
@@ -92,7 +95,7 @@
           <div><dt>Pause</dt><dd>Esc</dd></div>
         </dl>
         <p id="reverse-help"></p>
-        <p>Passiere die Kontrollpunkte der Reihe nach und überquere die Ziellinie.</p>
+        <p id="race-help">Passiere die Kontrollpunkte der Reihe nach und überquere die Ziellinie.</p>
       </details>
       <a class="exit" href="./">← Zur Garage</a>
     </div>

@@ -145,17 +145,17 @@
     const x = (first.x + first.dx * 1.5) * scale, z = -(first.z + first.dz * 1.5) * scale;
     const start = { x, z, y: first.y * scale, rot: Math.atan2(first.dx, -first.dz) * 1024 / (2 * Math.PI),
       tile: [Math.floor(x / 1024), Math.floor(z / 1024)] };
-    // Coordinates and ramp flags are bounded integers, so different designs have different keys.
-    const id = 'custom-' + track.points.map(p => ((p.x * (height + 1) + p.z) * 2 + Number(p.ramp)).toString(36)).join('-');
-    return { id, name: track.name, path, checkpoints, shapes, horizon: 0, items: [], layout: { place, start } };
+    return { id: layoutId(track), name: track.name, path, checkpoints, shapes, horizon: 0, items: [], layout: { place, start } };
   }
-  function load() {
+  // Coordinates and ramp flags are bounded integers, so different designs have different keys.
+  function layoutId(track) {
+    return 'custom-' + track.points.map(p => ((p.x * (height + 1) + p.z) * 2 + Number(p.ramp)).toString(36)).join('-');
+  }
+  function load(key) {
     const data = library();
-    return build(data.tracks.find(t => t.key === data.selected) || template());
+    const track = data.tracks.find(t => t.key === (key ?? data.selected));
+    if (track) return build(track);
+    return key == null ? build(template()) : null;
   }
-  function selectedName() {
-    const data = library();
-    return data.tracks.find(t => t.key === data.selected)?.name || null;
-  }
-  root.StuntExCustomTrack = { width, height, grid, maxPoints, projection, snap, template, issue, sample, library, save, build, load, selectedName };
+  root.StuntExCustomTrack = { width, height, grid, maxPoints, projection, snap, template, issue, sample, library, save, build, load, layoutId };
 })(globalThis);

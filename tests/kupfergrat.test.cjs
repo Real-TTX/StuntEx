@@ -10,15 +10,31 @@ for (const name of ['math', 'physics', 'assets', 'game', 'free-scenery', 'free-t
   require('../stunts/' + name + '.js');
 }
 
-async function loadRace(id, transmission = 'auto', track = StuntExTrack) {
+async function loadRace(id, transmission = 'auto', track = StuntExTrack, practice = false) {
   const game = new StuntsGame.Game({
-    assets: new StuntExAssets().load(track), transmission, quickRecovery: true,
+    assets: new StuntExAssets().load(track), transmission, practice, quickRecovery: true,
     world: { buildTrack: track => track.layout, carModel: () => ({}), scene: { add() {} } },
     hud: { msg() {}, flash() {} },
   });
   await game.load(track.id, id);
   return game;
 }
+
+test('free driving starts immediately and can pass the finish repeatedly without recording a time', async () => {
+  const game = await loadRace('sprint', 'auto', StuntExTrack, true);
+  assert.equal(game.mode, 'drive');
+  for (let lap = 0; lap < 2; lap++) {
+    for (const { x, z, dx, dz } of game.checkpoints) {
+      game.checkGate([x - dx, 0, z - dz], [x + dx, 0, z + dz]);
+    }
+    game.update(1 / 60);
+    assert.equal(game.nextCheckpoint, 0);
+    assert.equal(game.mode, 'drive');
+    assert.equal(game.rec.length, 0);
+  }
+  game.recover();
+  assert.equal(game.penalty, 0);
+});
 
 for (const [id, track] of [
   ['apex', StuntExTrack], ['sprint', StuntExTrack], ['sprint', StuntExCustomTrack.build(StuntExCustomTrack.template())]

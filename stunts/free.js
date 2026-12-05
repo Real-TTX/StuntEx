@@ -20,7 +20,11 @@
   const carId = choice.get('car') === 'sprint' ? 'sprint' : 'apex';
   const transmission = choice.get('gear') === 'manual' ? 'manual' : 'auto';
   const manual = transmission === 'manual';
-  const custom = choice.get('track') === 'custom' ? window.StuntExCustomTrack?.load() : null;
+  const practice = choice.get('mode') === 'free';
+  const trackChoice = choice.get('track') || '';
+  const customKey = trackChoice.startsWith('custom:') ? trackChoice.slice('custom:'.length) : null;
+  const wantsCustom = trackChoice === 'custom' || customKey !== null;
+  const custom = wantsCustom ? window.StuntExCustomTrack?.load(customKey) : null;
   const track = custom || StuntExTrack;
   const assets = await new StuntExAssets().load(track);
   const world = new StuntExWorld(assets, renderer);
@@ -47,8 +51,10 @@
     } catch { /* The race also works with storage disabled. */ }
     if (Number.isFinite(best)) byId('best').textContent = formatTime(best);
   }
-  readBest();
-  window.addEventListener('storage', event => { if (event.key === bestKey) readBest(); });
+  if (!practice) {
+    readBest();
+    window.addEventListener('storage', event => { if (event.key === bestKey) readBest(); });
+  }
 
   let flashTimer;
   function flash(text) {
@@ -96,7 +102,7 @@
     mapContext.clearRect(0, 0, map.width, map.height);
     mapContext.drawImage(courseMap, 0, 0);
     const gate = track.checkpoints[race.nextCheckpoint];
-    if (gate && race.mode !== 'replay') {
+    if (!practice && gate && race.mode !== 'replay') {
       mapContext.fillStyle = '#ffcb70';
       mapContext.fillRect(mapX(gate.x) - 4, mapY(gate.z) - 4, 8, 8);
     }
@@ -168,18 +174,25 @@
       openMenu();
     }
   }
-  const game = new TimeTrial({ assets, world, renderer, camera, hud, audio, transmission, quickRecovery: true });
+  const game = new TimeTrial({ assets, world, renderer, camera, hud, audio, transmission, practice, quickRecovery: true });
   await game.load(track.id, carId);
   game.view = 'cockpit';
-  document.title = track.name + ' · StuntEx';
+  document.title = (practice ? 'Freie Fahrt · ' : '') + track.name + ' · StuntEx';
   byId('track-name').textContent = track.name;
   byId('car-name').textContent = game.carData.name;
   byId('race-setup').textContent = [track.name, game.carData.name, manual ? 'Handschaltung' : 'Automatik'].join(' · ');
+  byId('times').hidden = byId('map-legend').hidden = byId('race-help').hidden = practice;
+  byId('practice-label').hidden = !practice;
+  if (practice) {
+    byId('recover').textContent = 'Zurücksetzen';
+    byId('map').setAttribute('aria-label', 'Streckenkarte mit Fahrzeugposition');
+    byId('view').closest('main').setAttribute('aria-label', 'StuntEx Freie Fahrt');
+  }
   byId('shift-help').hidden = byId('shift-controls').hidden = !manual;
   byId('reverse-help').textContent = manual ? 'Schalte im Stand mit Z über den Leerlauf in R. Gib dann Gas, um rückwärts zu fahren.' :
     'Halte im Stand die Bremse, um rückwärts zu fahren.';
   notice.classList.remove('busy');
-  if (choice.get('track') === 'custom' && !custom) flash('Keine eigene Strecke gespeichert. Du fährst auf Kupfergrat.');
+  if (wantsCustom && !custom) flash('Die eigene Strecke ist in diesem Browser nicht verfügbar. Du fährst auf Kupfergrat.');
   else if (!matchMedia('(any-pointer: coarse)').matches && innerWidth > 680) {
     flash(manual ? '↑ Gas · ← → Lenken · A / Z Schalten' : '↑ Gas · ↓ Bremse · ← → Lenken');
   }
