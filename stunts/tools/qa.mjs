@@ -2,7 +2,7 @@
 // taps, waits) and records screenshots, single or in bursts (for motion: shadows, clouds, camera).
 //
 //   node stunts/tools/qa.mjs <script.json> <outdir> [--url URL] [--size 1280x600] [--port 9240]
-//   (Chrome: found where it usually is on macOS, Windows and Linux; CHROME=<path> to use another)
+//   (Chrome: found where it usually is on macOS and Linux, on Windows Playwright's headless shell; CHROME=<path> to use another)
 //
 // The server (stunts/tools/serve.py 8766) must be running. A script is a list of steps:
 //   { "wait": ms }                         wait
@@ -42,15 +42,11 @@ const [W, H] = opt('--size', '1280x600').split('x').map(Number);
 const port = +opt('--port', String(9240 + Math.floor(Math.random() * 500)));
 fs.mkdirSync(out, { recursive: true });
 
-// Chrome: CHROME if set, else where it usually is on this system (Chromium on Linux too; on Windows, Edge when there
-// is no Chrome: it comes with Windows)
+// Chrome: CHROME if set, else where it usually is on this system (Chromium on Linux too; on Windows Playwright's own headless shell,
+// never the Chrome or Edge there: each of their starts with a fresh profile counts as a failed Windows sign-in, ten lock the account)
 const chrome = process.env.CHROME || ({
   darwin: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'],
-  win32: [path.join(process.env.PROGRAMFILES || 'C:\\Program Files', 'Google/Chrome/Application/chrome.exe'),
-    path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Google/Chrome/Application/chrome.exe'),
-    path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe'),
-    path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Microsoft/Edge/Application/msedge.exe'),
-    path.join(process.env.PROGRAMFILES || 'C:\\Program Files', 'Microsoft/Edge/Application/msedge.exe')],
+  win32: headlessShells(),
 }[process.platform] || ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'])
   .find(p => fs.existsSync(p));
 if (!chrome) { console.error('Chrome not found: set CHROME to its path'); process.exit(2); }
@@ -147,3 +143,11 @@ for (const s of steps) {
 ws.close(); proc.kill('SIGKILL');
 try { fs.rmSync(profile, { recursive: true, force: true }); } catch (_) {}
 process.exit(0);
+
+function headlessShells() {
+  const custom = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  const root = custom && custom !== '0' ? custom : path.join(process.env.LOCALAPPDATA || '', 'ms-playwright');
+  const shells = fs.existsSync(root) ? fs.readdirSync(root).filter(d => d.startsWith('chromium_headless_shell-')) : [];
+  shells.sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  return shells.map(d => path.join(root, d, 'chrome-headless-shell-win64', 'chrome-headless-shell.exe'));
+}
