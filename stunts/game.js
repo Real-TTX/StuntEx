@@ -36,6 +36,7 @@
   // Shape polygons placed in the world, converted to metres in Three.js axes
   function buildCollision(assets, layout) {
     const W = new P.CollisionWorld(6);
+    W.stunts = layout.stunts || [];
     for (const p of layout.place) {
       const sh = assets.shapes[p.shape]; if (!sh) continue;
       if (p.kind === 'fence') continue;
@@ -121,7 +122,7 @@
       this.restart();
     }
     restart() {
-      const st = this.layout.start || { x: 15360, y: 0, z: 15360, rot: 0 };
+      const st = this.practiceStart || this.layout.start || { x: 15360, y: 0, z: 15360, rot: 0 };
       this.startPos = [st.x * S, st.y * S + 0.5, -st.z * S];
       this.startYaw = -st.rot * ANG;
       this.car.reset(this.startPos, this.startYaw);
@@ -163,7 +164,15 @@
     }
     tile() { return [Math.floor(this.car.pos[0] / S / 1024), Math.floor(-this.car.pos[2] / S / 1024)]; }
     checkGate(before, after) {
+      if (this.practiceStart) return; // R always repeats the chosen stunt.
       const g = this.checkpoints[this.nextCheckpoint];
+      if (g.section) {
+        // The loop doubles back above its entrance. Validating arc length
+        // prevents a ground-level shortcut from triggering an overhead gate.
+        if (this.car.stunt?.section !== g.section || this.car.stunt.distance < g.distance) return;
+        this.nextCheckpoint++;
+        return;
+      }
       const distance = p => (p[0] - g.x) * g.dx + (p[2] - g.z) * g.dz;
       const from = distance(before), to = distance(after);
       if (from >= 0 || to < 0) return;
@@ -209,10 +218,11 @@
       this.acc += dt;
       while (this.acc >= DT) {
         this.car.step(DT, inp);
+        if (driving) this.afterPhysicsStep?.(DT);
         this.acc -= DT;
       }
       if (driving) this.time += dt;
-      if (this.quickRecovery && driving && (this.car.crashed || this.car.local([0, 1, 0])[1] < 0.15 ||
+      if (this.quickRecovery && driving && !this.car.stunt && (this.car.crashed || this.car.local([0, 1, 0])[1] < 0.15 ||
           (this.course?.length && this.farFromCourse()))) {
         this.recover(true);
         return;
@@ -253,7 +263,8 @@
       this.hud.msg('FINISH  ' + fmt(total) + (isBest ? '  NEW BEST' : '') + '\nEnter: watch replay · Esc: race again');
     }
     snapshot() {
-      return { t: this.time, pos: this.car.pos.slice(), q: this.car.q.slice(), steer: this.car.steer, spin: this.car.wheels.map(w => w.spin), kmh: this.car.kmh, rpm: this.car.rpm, gear: this.car.gear, crashed: !!this.car.crashed };
+      return { t: this.time, pos: this.car.pos.slice(), q: this.car.q.slice(), steer: this.car.steer, spin: this.car.wheels.map(w => w.spin), kmh: this.car.kmh, rpm: this.car.rpm, gear: this.car.gear, crashed: !!this.car.crashed,
+        stunt: this.car.stunt ? { section: this.car.stunt.section, distance: this.car.stunt.distance } : null };
     }
     startReplay() {
       this.mode = 'replay'; this.replay = { i: 0, t: 0, playing: true, speed: 1 };
@@ -268,6 +279,8 @@
       while (R.i > 0 && rec[R.i].t > R.t) R.i--;
       const a = rec[R.i], b = rec[Math.min(R.i + 1, rec.length - 1)], k = b.t > a.t ? Math.min(1, (R.t - a.t) / (b.t - a.t)) : 0;
       this.car.pos = V.lerp(a.pos, b.pos, k); this.car.q = Q.slerp(a.q, b.q, k); this.car.steer = a.steer;
+      this.car.stunt = a.stunt && b.stunt ? { section: a.stunt.section,
+        distance: a.stunt.distance + (b.stunt.distance - a.stunt.distance)*k } : null;
       this.car.wheels.forEach((w, i) => w.spin = a.spin[i] + (b.spin[i] - a.spin[i]) * k);
       this.car.speed = a.kmh / 3.6; this.car.rpm = a.rpm; this.car.gear = a.gear;
       this.hud.replay(R.t, rec[rec.length - 1].t);
@@ -275,6 +288,8 @@
     // Sync the car model and camera
     present(camera, dt) {
       const car = this.car, m = this.model;
+      this.stuntSection = car.stunt?.section;
+      this.stuntView = car.stunt ? Math.min(1, car.stunt.distance/16, (this.stuntSection.length-car.stunt.distance)/16) : 0;
       m.position.set(...car.pos);
       m.quaternion.set(...car.q);
       const formula = car.modelId === 'formula';
@@ -291,12 +306,32 @@
         car.wheels.forEach((pw, i) => { const d = Math.hypot(pw.mount[0] - w.position.x * S, pw.mount[2] - w.position.z * S); if (d < bd) { bd = d; bi = i; } });
         return bi;
       });
+      // Replays store the steering angle at the sample rate. Interpolate it
+      // together with wheel spin for the front wheels, hands and driver's gaze.
+      this.visualSteer = car.steer;
+      if (this.mode === 'replay') {
+        const { i, t } = this.replay;
+        const a = this.rec[i], b = this.rec[i + 1];
+        if (b && b.t > a.t) this.visualSteer = a.steer + (b.steer - a.steer) * ((t - a.t) / (b.t - a.t));
+      }
       for (const [i, w] of m.wheels.entries()) {
         const pw = car.wheels[this.wheelMap[i]];
-        w.rotation.y = w.front ? -car.steer : 0;
+        w.rotation.y = w.front ? -this.visualSteer : 0;
         if (w.spin) w.spin.rotation.x = -(pw ? pw.spin : 0);
       }
       const f = Q.rotate(car.q, [0, 0, -1]), up = Q.rotate(car.q, [0, 1, 0]);
+      const section = this.stuntSection;
+      const follow = this.stuntView ** 2 * (3 - 2 * this.stuntView);
+      const worldUp = [0, 1, 0];
+      // The blending zones are straight. Inside the figure, including the
+      // vertical parts, use the complete recorded frame without extracting yaw.
+      const rideUp = follow === 1 ? up : V.norm(V.lerp(worldUp, up, follow));
+      if (this.view !== 'chase') this.chase = this.chaseDir = null;
+      const jump = this.view === 'tv' && !section && this.layout.jumps?.find(({ start, forward }) => {
+        const delta = V.sub(car.pos, start);
+        const along = V.dot(delta, forward);
+        return along >= -8 && along < 105 && Math.abs(V.dot(delta, V.cross(forward, worldUp))) < 10;
+      });
       let fov = 55;
       if (this.view === 'cockpit') {
         // Frame the road through the exposed glass. The open car also needs
@@ -306,26 +341,79 @@
         fov = formula ? 59 + 38 * portrait - 6 * wide : 60 + 24 * portrait - 7 * wide;
         const horizon = formula ? .33 + .083 * portrait : .31 + .062 * portrait - .015 * wide;
         const dip = (1 - 2 * horizon) * Math.tan(fov * Math.PI / 360);
+        const loop = section?.kind === 'loop' ? follow : 0;
+        fov += Math.min(110 - fov, 9 + 14 * portrait) * loop;
         const seat = formula ? [0, 1.23, .02] : [-.23, car.modelId === 'sprint' ? 1.5 : 1.38, .12];
         const eye = V.add(car.pos, Q.rotate(car.q, seat));
         // A driver keeps their gaze on the landing as the chassis pitches.
         const tilt = Math.max(-.19, Math.min(.19, f[1] * .64));
-        const headUp = V.lerp([0, 1, 0], up, .75);
-        const heading = V.norm([f[0], tilt, f[2]]);
-        const lead = car.steer * Math.min(formula ? .16 : .41 + .17 * portrait, Math.max(0, car.kmh) / 140);
+        const headUp = V.norm(V.lerp(rideUp, up, .75));
+        const heading = V.norm([f[0], tilt + (f[1] - tilt) * follow, f[2]]);
+        const lead = this.visualSteer * Math.min(formula ? .09 : .25 + .09 * portrait, Math.max(0, car.kmh) / 180) * (1 - follow);
         const gaze = V.madd(heading, V.cross(heading, headUp), lead);
+        // Look further along the rising road in a loop. A barrel roll keeps
+        // the usual sight line down the asphalt while the world turns around it.
+        const pitch = dip * (1 - loop * .55);
         camera.position.set(...eye);
         camera.up.set(...headUp);
-        camera.lookAt(...V.add(eye, V.madd(gaze, headUp, -dip)));
+        camera.lookAt(...V.add(eye, V.madd(gaze, headUp, -pitch)));
       } else if (this.view === 'chase') {
-        // close behind and a little above, following the car's heading with only a slight lag
-        const flat = Math.hypot(f[0], f[2]) > 0.2 ? V.norm([f[0], 0, f[2]]) : (this.chaseDir || [0, 0, -1]);
-        this.chaseDir = this.chaseDir ? V.norm(V.lerp(this.chaseDir, flat, 1 - Math.exp(-dt * 8))) : flat;
-        const want = V.add(V.madd(car.pos, this.chaseDir, -7.5), [0, 2.4, 0]);
+        // Remove the normal heading lag before rotating over the top. A
+        // trailing camera in world coordinates would cut through the road.
+        const yaw = section ? section.frames[0].forward : V.norm([f[0], 0, f[2]]);
+        this.chaseDir = this.chaseDir ? V.norm(V.lerp(this.chaseDir, yaw, 1 - Math.exp(-dt * 8))) : yaw;
+        const want = V.madd(V.madd(car.pos, this.chaseDir, -7.5), worldUp, 2.4);
         if (!this.chase || V.len(V.sub(this.chase, want)) > 30) this.chase = want;
         this.chase = V.lerp(this.chase, want, 1 - Math.exp(-dt * 14));
-        camera.position.set(...this.chase); camera.up.set(0, 1, 0);
-        camera.lookAt(...V.add(V.madd(car.pos, this.chaseDir, 3), [0, 0.9, 0]));
+        let eye = this.chase;
+        if (section) {
+          let mount = V.madd(V.madd(car.pos, f, -7.7), up, 3.8);
+          if (section.kind === 'roll') {
+            // Move towards the twist axis so the rotating edge of the road
+            // cannot sweep through the camera when driving near either rail.
+            const start = section.frames[0];
+            const along = V.dot(V.sub(car.pos, start.centre), start.forward);
+            const axis = V.madd(V.madd(start.centre, start.forward, along - 7.7), worldUp, 3);
+            mount = V.lerp(mount, axis, .5);
+          }
+          eye = V.lerp(eye, mount, follow);
+        }
+        camera.position.set(...eye);
+        camera.up.set(...rideUp);
+        camera.lookAt(...V.madd(V.madd(car.pos, V.lerp(this.chaseDir, f, follow), 3 - follow), rideUp, .9));
+      } else if (jump) {
+        // Film from inside the line of flags. Hold the camera's height as
+        // the car takes off, so the gap to the landing is visible.
+        const along = V.dot(V.sub(car.pos, jump.start), jump.forward);
+        const right = V.cross(jump.forward, worldUp);
+        const eye = V.madd(V.madd(V.madd(jump.start, jump.forward, along + 13), right, 6), worldUp, 5.4);
+        this.tvCam = null;
+        camera.position.set(...eye);
+        camera.up.set(...worldUp);
+        camera.lookAt(...V.madd(car.pos, worldUp, 1));
+        fov = camera.aspect < .85 ? 48 : 36;
+      } else if (this.view === 'tv' && section) {
+        // A fixed side camera can see the inside of the entire loop. The
+        // screw is filmed facing backwards along its axis, horizon level.
+        const frames = section.frames, start = frames[0];
+        let target = V.madd(car.pos, up, formula ? .46 : .68);
+        let eye, halfHeight;
+        if (section.kind === 'loop') {
+          const base = V.lerp(start.centre, frames.at(-1).centre, .5);
+          const center = V.lerp(base, frames[Math.floor(frames.length / 2)].centre, .5);
+          eye = V.madd(V.madd(V.madd(center, start.right, 38), start.forward, 14), worldUp, 13);
+          target = V.lerp(target, center, .25);
+          halfHeight = Math.max(12, 9 / camera.aspect);
+        } else {
+          const along = V.dot(V.sub(car.pos, start.centre), start.forward);
+          eye = V.madd(V.madd(start.centre, start.forward, along + 12), worldUp, 3);
+          halfHeight = Math.max(5, 3.6 / camera.aspect);
+        }
+        this.tvCam = null;
+        camera.position.set(...eye);
+        camera.up.set(...worldUp);
+        camera.lookAt(...target);
+        fov = 2 * Math.atan(halfHeight / V.len(V.sub(eye, target))) * 180 / Math.PI;
       } else if (this.view === 'tv') {
         const target = V.add(car.pos, [0, 0.8, 0]);
         const sees = c => {
@@ -341,8 +429,15 @@
         fov = Math.max(12, Math.min(55, 2 * Math.atan(6 / Math.max(1, V.len(V.sub(this.tvCam, car.pos)))) * 180 / Math.PI));
       } else {
         this.orbitA = (this.orbitA || 0) + dt * 0.25;
-        camera.position.set(car.pos[0] + Math.cos(this.orbitA) * 16, car.pos[1] + 6, car.pos[2] + Math.sin(this.orbitA) * 16);
-        camera.up.set(0, 1, 0); camera.lookAt(...car.pos);
+        const radius = 16 - 9 * follow;
+        let arm = [Math.cos(this.orbitA) * radius, 6 - 1.8 * follow, Math.sin(this.orbitA) * radius];
+        if (section) {
+          const relative = Q.mul(car.q, Q.conj(section.frames[0].q));
+          arm = V.lerp(arm, Q.rotate(relative, arm), follow);
+        }
+        camera.position.set(...V.add(car.pos, arm));
+        camera.up.set(...rideUp);
+        camera.lookAt(...V.madd(car.pos, rideUp, .6 * follow));
       }
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
       this.hud.update(this);

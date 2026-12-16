@@ -5,7 +5,7 @@ global.window = global;
 global.ImageData = class {
   constructor(w, h) { this.data = new Uint8ClampedArray(w * h * 4); }
 };
-for (const name of ['math', 'physics', 'assets', 'game', 'free-track', 'track-editor-data', 'free-assets', 'rivals']) {
+for (const name of ['math', 'physics', 'assets', 'game', 'stunt-course', 'free-track', 'track-editor-data', 'free-assets', 'contacts', 'rivals']) {
   require('../stunts/' + name + '.js');
 }
 
@@ -24,17 +24,21 @@ function grid(track) {
   };
 }
 
-for (const track of [...Object.values(StuntExTracks), StuntExCustomTrack.build(StuntExCustomTrack.template()), tightTrack]) {
+for (const track of [...Object.values(StuntExTracks), StuntExCustomTrack.build(StuntExCustomTrack.template()),
+  StuntExCustomTrack.build(StuntExCustomTrack.stuntTemplate()), tightTrack]) {
   test('all four rivals finish ' + track.name + ' in difficulty order', t => {
     const { player, opponent } = grid(track);
     let slower = Infinity;
     for (const driver of drivers) {
       const rival = opponent(driver);
       let maxAir = 0, braked = false;
+      const guides = new Set(), jumps = new Set();
       for (let frame = 1; frame <= 180 * 30 && rival.finishTime === null; frame++) {
         rival.advanceTo(frame / 30, player);
         maxAir = Math.max(maxAir, rival.car.airTime);
         if (rival.nextCheckpoint > 0 && rival.braking) braked = true;
+        if (rival.car.stunt && rival.car.local([0, 1, 0])[1] < -.8) guides.add(rival.car.stunt.section.kind);
+        if (rival.car.airTime > .5 && Math.abs(rival.car.vel[0]) > 5) jumps.add(Math.sign(rival.car.vel[0]));
       }
       const finish = rival.finishTime;
       assert.ok(finish > 0 && finish < slower, driver.name + ' must finish faster than the preceding difficulty');
@@ -42,10 +46,14 @@ for (const track of [...Object.values(StuntExTracks), StuntExCustomTrack.build(S
       assert.equal(rival.recoveries, 0);
       assert.ok(braked, driver.name + ' needs to brake for the bends');
       if (track === StuntExTracks.kupfergrat) assert.ok(maxAir > .12, driver.name + ' should clear the crest');
+      if (track === StuntExTracks.hochofen) {
+        assert.deepEqual(guides, new Set(['loop', 'roll']), 'complete both inversions without recovery');
+        assert.deepEqual(jumps, new Set([-1, 1]), 'fly off the eastbound and westbound jumps');
+      }
       rival.advanceTo(finish + 5, player);
       assert.equal(rival.finishTime, finish, 'coasting after the line cannot change the result');
       assert.equal(rival.playerAhead({ car: player, nextCheckpoint: 0 }), false);
-      assert.deepEqual(player.pos, track.path[0].slice(0, 3), 'a rival cannot move or block the player');
+      assert.deepEqual(player.pos, track.path[0].slice(0, 3), 'the stationary start marker remains fixed');
       slower = finish;
       t.diagnostic(driver.name + ' ' + finish.toFixed(2) + ' s');
     }

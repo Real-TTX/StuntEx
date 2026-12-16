@@ -16,7 +16,7 @@
   }
 
   function course(id, name, design) {
-    const points = [];
+    const points = [], stunts = [];
     let { x, z } = origin;
     let heading = 0, height = 0;
 
@@ -51,18 +51,32 @@
       z = cz + sign * radius * Math.sin(heading);
     }
 
-    design(straight, turn);
+    function stunt(kind) {
+      const section = root.StuntExStunts.append(kind, points, x, z, height, heading);
+      stunts.push(section);
+      const end = section.frames.at(-1).centre;
+      x = end[0];
+      z = -end[2];
+    }
+
+    function skiJump() {
+      const first = points.length;
+      // Round the foot of the ramp, then hold a straight launch angle.
+      // The steep back catches slow cars. At speed the landing is ballistic.
+      straight(54, d => [0, root.StuntExStunts.rampHeight(d)]);
+      points.slice(first).forEach((p,i) => { p.jump = i+1; });
+    }
+    design(straight, turn, stunt, skiJump);
     points.forEach((p, i) => {
       const prev = points[(i + points.length - 1) % points.length], next = points[(i + 1) % points.length];
       const dx = next.x - prev.x, dz = next.z - prev.z, len = Math.hypot(dx, dz);
-      p.dx = dx / len;
-      p.dz = dz / len;
+      p.dx = dx / (len || 1);
+      p.dz = dz / (len || 1);
     });
     const path = points.map(p => [p.x, p.h, -p.z]);
-    const checkpoints = [];
-    const gate = p => ({ x: p.x, y: p.h, z: -p.z, dx: p.dx, dz: -p.dz, halfWidth: halfWidth + 2 });
-    for (let i = 12; i < points.length - 6; i += 12) checkpoints.push(gate(points[i]));
-    checkpoints.push(gate(points[0]));
+    const checkpoints = root.StuntExStunts.checkpoints(points, halfWidth);
+    const first = points[0];
+    checkpoints.push({ x: first.x, y: first.h, z: -first.z, dx: first.dx, dz: -first.dz, halfWidth: halfWidth + 2 });
     const start = { x: origin.x * scale, y: 0, z: (origin.z + 1.5) * scale, rot: 0,
       tile: [Math.floor(origin.x * scale / 1024), Math.floor(origin.z * scale / 1024)] };
 
@@ -71,12 +85,13 @@
     function geometry() {
       if (!model) {
         const { shapes, place } = buildRoad(points, id);
+        if (stunts.length) root.StuntExStunts.decorate(shapes, place, points, stunts);
         root.StuntExScenery?.(shapes, place, path, id, points);
-        model = { shapes, layout: { place, start } };
+        model = { shapes, layout: { place, start, stunts, jumps: root.StuntExStunts.jumps(points) } };
       }
       return model;
     }
-    return { id, name, path, checkpoints, horizon: 0, items: [],
+    return { id, name, path, checkpoints, stunts, horizon: 0, items: [],
       get shapes() { return geometry().shapes; },
       get layout() { return geometry().layout; } };
   }
@@ -98,9 +113,17 @@
     }
 
     const roadHeight = (p, side) => p.h - side * p.bank;
-    const surface = (p, side, h = roadHeight(p, side)) => [p.x + side * p.dz, h, p.z - side * p.dx];
+    const surface = (p, side, h = roadHeight(p, side)) => {
+      if (p.frame) {
+        const { right, up } = p.frame;
+        const lift = h-p.h;
+        return [p.x + side*right[0] + lift*up[0], p.h + side*right[1] + lift*up[1],
+          p.z - side*right[2] - lift*up[2]];
+      }
+      return [p.x + side * p.dz, h, p.z - side * p.dx];
+    };
     const runway = id === 'flugfeld', pass = id === 'sonnenpass', coast = id === 'nordkap';
-    const viaduct = pass || coast;
+    const viaduct = pass || coast || id === 'hochofen' || id === 'stuntpark';
     const asphalt = runway ? '#515963' : pass ? '#4a5361' : coast ? '#484e59' : '#485260';
     const shoulder = runway ? '#bcbba7' : pass ? '#8b9484' : coast ? '#99b1bc' : '#bfa17e';
     const paint = runway ? '#f2b633' : '#f7ecdb';
@@ -115,7 +138,8 @@
       if (i === 0) {
         for (let j = 0; j < 12; j++) band(-halfWidth + j * 16 / 12, -halfWidth + (j + 1) * 16 / 12, j % 2 ? '#20272f' : '#f6efdb');
       } else {
-        const kerb = p.curve ? (i % 4 < 2 ? '#f6ead3' : '#e24531') : shoulder;
+        const kerb = p.frame || p.jump ? (i % 6 < 3 ? '#ffb315' : '#1c2028') :
+          p.curve ? (i % 4 < 2 ? '#f6ead3' : '#e24531') : shoulder;
         band(-8, -7, kerb);
         band(-7, -6.8, '#f2e7d4');
         band(-6.8, -.10, asphalt);
@@ -124,7 +148,11 @@
         band(6.8, 7, '#f2e7d4');
         band(7, 8, kerb);
       }
-      if (p.h > .01 || next.h > .01) {
+      if (p.frame || next.frame) {
+        for (const edge of [-8,8]) {
+          quad(surface(p,edge,p.h-.62),surface(p,edge),surface(next,edge),surface(next,edge,next.h-.62),'#ac4426');
+        }
+      } else if (p.h > .01 || next.h > .01) {
         for (const side of [-halfWidth, halfWidth]) {
           const y0 = roadHeight(p, side), y1 = roadHeight(next, side);
           const base = h => viaduct ? Math.max(0, h - 1.05) : 0;
@@ -195,6 +223,32 @@
     turn(65, 12);
   });
 
-  root.StuntExTracks = { kupfergrat, sonnenpass, flugfeld, nordkap };
+  const hochofen = course('hochofen', 'Hochofen', (straight, turn, stunt, jump) => {
+    straight(142);
+    stunt('loop');
+    straight(212);
+    turn(60, 20);
+    straight(100);
+    jump();
+    straight(166);
+    turn(60, 15);
+    straight(106, d => [0, 13 * ease(d / 106)]);
+    stunt('roll');
+    straight(106, d => [0, 13 * (1-ease(d / 106))]);
+    turn(60, 17);
+    straight(155);
+    jump();
+    straight(133);
+    turn(60, 16);
+  });
+
+  // Place practice starts on the three approaches, in the same units as layout.start.
+  hochofen.practice = {
+    loop: { name: 'Looping', x: 380 * scale, y: 0, z: 345 * scale, rot: 0 },
+    jump: { name: 'Sprungschanze', x: 470 * scale, y: 0, z: 770 * scale, rot: 256 },
+    roll: { name: 'Schraube', x: 842 * scale, y: 0, z: 709 * scale, rot: 512 },
+  };
+  root.StuntExBuildRoad = buildRoad;
+  root.StuntExTracks = { hochofen, kupfergrat, sonnenpass, flugfeld, nordkap };
   root.StuntExTrack = kupfergrat;
 })(globalThis);

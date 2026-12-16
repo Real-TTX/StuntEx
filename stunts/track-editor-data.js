@@ -11,11 +11,26 @@
       [585, 130], [630, 260], [555, 355], [415, 310], [305, 370]];
     return { name: 'Höhenring', points: points.map(([x, z], i) => ({ x, z, ramp: i === 0 })) };
   }
+  const minimum = { loop: 210, roll: 370, jump: 135 };
+  const stuntNames = { loop: 'Looping', roll: 'Schraube', jump: 'Sprungschanze' };
+  function stuntTemplate() {
+    const points = [[95,70,'loop'], [625,70,'jump'], [625,370,'roll'], [95,370,'jump']];
+    return { name: 'Stuntpark', points: points.map(([x,z,stunt]) => ({ x, z, stunt, ramp:false })) };
+  }
+  function trimAt(nodes, i) {
+    const n = nodes.length, p = nodes[i];
+    return Math.min(42,distance(p,nodes[(i+n-1)%n])*.27,distance(p,nodes[(i+1)%n])*.27);
+  }
+  function span(track,index) {
+    const nodes = track.points, next = (index+1)%nodes.length;
+    return distance(nodes[index],nodes[next])-trimAt(nodes,index)-trimAt(nodes,next);
+  }
   function validData(track) {
     return track && typeof track.name === 'string' && Array.isArray(track.points)
       && track.points.length >= 3 && track.points.length <= maxPoints
       && track.points.every(p => p && Number.isInteger(p.x) && p.x >= 15 && p.x <= width - 15
-        && Number.isInteger(p.z) && p.z >= 15 && p.z <= height - 15 && typeof p.ramp === 'boolean');
+        && Number.isInteger(p.z) && p.z >= 15 && p.z <= height - 15 && typeof p.ramp === 'boolean'
+        && (!p.stunt || (!p.ramp && Object.hasOwn(minimum, p.stunt))));
   }
   function projection(p, a, b) {
     const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz;
@@ -29,6 +44,9 @@
       const a = points[i], b = points[(i + 1) % n], prev = points[(i + n - 1) % n];
       const ab = distance(a, b), pa = distance(prev, a);
       if (ab < 35) return 'Zwei Streckenpunkte liegen zu dicht zusammen (mindestens 35 m).';
+      if (a.stunt && span(track,i) < minimum[a.stunt]) {
+        return stuntNames[a.stunt] + ' ab Punkt ' + (i+1) + ' braucht ' + minimum[a.stunt] + ' m freie Gerade.';
+      }
       const dot = ((prev.x - a.x) * (b.x - a.x) + (prev.z - a.z) * (b.z - a.z)) / (pa * ab);
       if (dot > 0.7) return 'Diese Kurve ist zu eng. Verschiebe einen der benachbarten Punkte.';
       for (let j = i + 2; j < n; j++) {
@@ -37,7 +55,8 @@
         const cross = side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
         const gap = Math.min(distance(a, projection(a, c, d)), distance(b, projection(b, c, d)),
           distance(c, projection(c, a, b)), distance(d, projection(d, a, b)));
-        if (cross || gap < 18) return 'Zwei Abschnitte kreuzen oder berühren sich. Ziehe sie weiter auseinander.';
+        const clearance = 18 + (a.stunt === 'loop' ? 12 : 0) + (c.stunt === 'loop' ? 12 : 0);
+        if (cross || gap < clearance) return 'Zwei Abschnitte kreuzen oder berühren sich. Ziehe sie weiter auseinander.';
       }
     }
     return '';
@@ -48,7 +67,7 @@
     const nodes = track.points, n = nodes.length;
     const corners = nodes.map((p, i) => {
       const a = nodes[(i + n - 1) % n], b = nodes[(i + 1) % n];
-      const lenA = distance(p, a), lenB = distance(p, b), trim = Math.min(42, lenA * .27, lenB * .27);
+      const lenA = distance(p, a), lenB = distance(p, b), trim = trimAt(nodes, i);
       return { enter: mix(p, a, trim / (lenA || 1)), exit: mix(p, b, trim / (lenB || 1)) };
     });
     const points = [];
@@ -56,7 +75,9 @@
       const j = (i + 1) % n, a = corners[i].exit, b = corners[j].enter, c = corners[j].exit;
       const len = distance(a, b), steps = Math.max(1, Math.ceil(len / 2.8));
       const rampLength = Math.min(38, len * .9);
-      for (let k = 0; k < steps; k++) {
+      if (nodes[i].stunt && len >= minimum[nodes[i].stunt] && root.StuntExStunts) {
+        root.StuntExStunts.editorSection(points, i, nodes[i].stunt, a, b, height);
+      } else for (let k = 0; k < steps; k++) {
         const t = k / steps, profile = rampLength ? (t * len - (len - rampLength) / 2) / rampLength : 0;
         const h = nodes[i].ramp && profile > 0 && profile < 1 ? Math.min(3.8, rampLength * .1) * Math.sin(Math.PI * profile) ** 2 : 0;
         points.push({ ...mix(a, b, t), h, segment: i, curve: false });
@@ -104,6 +125,16 @@
       const dx = next[0] - prev[0], dz = next[2] - prev[2], len = Math.hypot(dx, dz) || 1;
       return { x, y, z, dx: dx / len, dz: dz / len, halfWidth: halfRoad + 2 };
     });
+    if (track.points.some(p => p.stunt)) {
+      const road = samples.map((p,i) => ({
+        ...p, z:height-p.z, dx:frames[i].dx, dz:-frames[i].dz, bank:0
+      }));
+      const stunts = Array.from(new Set(road.filter(p => p.section).map(p => p.section)));
+      const { shapes, place } = root.StuntExBuildRoad(road, 'stuntpark');
+      root.StuntExStunts.decorate(shapes, place, road, stunts);
+      const checkpoints = root.StuntExStunts.checkpoints(road, halfRoad);
+      return finish(shapes, place, checkpoints, stunts, root.StuntExStunts.jumps(road));
+    }
     const shapes = Object.create(null), place = [];
     let shape, origin;
     function vertex(p, offset, y = p.y) {
@@ -140,16 +171,21 @@
       spacing += distance(frames[i - 1], frames[i]);
       if (spacing >= 38 && i < n - 6) { checkpoints.push(frames[i]); spacing = 0; }
     }
-    const first = frames[0];
-    checkpoints.push(first);
-    const x = (first.x + first.dx * 1.5) * scale, z = -(first.z + first.dz * 1.5) * scale;
-    const start = { x, z, y: first.y * scale, rot: Math.atan2(first.dx, -first.dz) * 1024 / (2 * Math.PI),
-      tile: [Math.floor(x / 1024), Math.floor(z / 1024)] };
-    return { id: layoutId(track), name: track.name, path, checkpoints, shapes, horizon: 0, items: [], layout: { place, start } };
+    return finish(shapes, place, checkpoints, []);
+    function finish(shapes, place, checkpoints, stunts, jumps = []) {
+      const first = frames[0];
+      checkpoints.push(first);
+      const x = (first.x + first.dx * 1.5) * scale, z = -(first.z + first.dz * 1.5) * scale;
+      const start = { x, z, y: first.y * scale, rot: Math.atan2(first.dx, -first.dz) * 1024 / (2 * Math.PI),
+        tile: [Math.floor(x / 1024), Math.floor(z / 1024)] };
+      return { id: layoutId(track), name: track.name, path, checkpoints, shapes, stunts,
+        horizon: 0, items: [], layout: { place, start, stunts, jumps } };
+    }
   }
   // Coordinates and ramp flags are bounded integers, so different designs have different keys.
   function layoutId(track) {
-    return 'custom-' + track.points.map(p => ((p.x * (height + 1) + p.z) * 2 + Number(p.ramp)).toString(36)).join('-');
+    return 'custom-' + track.points.map(p => ((p.x * (height + 1) + p.z) * 2 + Number(p.ramp)).toString(36)
+      + (p.stunt ? '.' + p.stunt : '')).join('-');
   }
   function load(key) {
     const data = library();
@@ -157,5 +193,6 @@
     if (track) return build(track);
     return key == null ? build(template()) : null;
   }
-  root.StuntExCustomTrack = { width, height, grid, maxPoints, projection, snap, template, issue, sample, library, save, build, load, layoutId };
+  root.StuntExCustomTrack = { width, height, grid, maxPoints, projection, snap, template, stuntTemplate, minimum, span,
+    issue, sample, library, save, build, load, layoutId };
 })(globalThis);

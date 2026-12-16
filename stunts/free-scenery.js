@@ -4,7 +4,8 @@
 globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
   const scale = 1 / StuntsPhysics.SCALE;
   const pass = id === 'sonnenpass', runway = id === 'flugfeld', coast = id === 'nordkap';
-  const accent = pass ? '#16827b' : runway ? '#eb8228' : coast ? '#2184bd' : '#dc4833';
+  const foundry = id === 'hochofen';
+  const accent = foundry ? '#ffc02d' : pass ? '#16827b' : runway ? '#eb8228' : coast ? '#2184bd' : '#dc4833';
   const dark = '#26323d', ivory = '#fff5db';
   let seed = 71945;
   function random() {
@@ -199,7 +200,7 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
   }
   const [x, , worldZ] = path[0], z = -worldZ;
   place('starting-arch', x, z);
-  place('timing-bridge', x, z + 36);
+  if (!foundry) place('timing-bridge', x, z + 36);
   place('terrace', x + 16, z + 22);
   place('terrace', x + 16, z + 44);
   place('pit-wall', x - 20, z + 29);
@@ -210,7 +211,9 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
     place('flag', x - 11.6, z + offset, 460);
   }
 
-  if (coast) {
+  if (foundry) {
+    steelworks();
+  } else if (coast) {
     const stone = '#738489', red = '#df4938', lamp = '#ffe299';
     const shore = model('islands');
     // The main headland carries the grid and the return leg. Small skerries break up the horizon.
@@ -479,6 +482,9 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
   }
   points.forEach((p, i) => {
     const q = points[(i+1) % points.length];
+    // The stunts have their own frames and edge rails. The flat grid and
+    // ordinary turns can still share this circuit furniture.
+    if (p.frame || q.frame || p.jump || q.jump) return;
     const elevation = p.h - 8 * Math.abs(p.bank);
     if ((pass || coast) && elevation > 1 && i % 6 === 0) {
       barriers.box(p.x-x, 0, p.z-z, 2.45, elevation-.6, 2.45, '#a39280', '#827261');
@@ -546,7 +552,7 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
     place('pine-groves', x, z);
   }
 
-  if (coast) return;
+  if (coast || foundry) return;
 
   // Gravel and saltbush share one mesh for the whole course. All dimensions below
   // are metres relative to the starting arch; the foliage never enters the road.
@@ -596,4 +602,216 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
     if (random() < .65) shrub(cx + dx / len * 2.6, cz + dz / len * 2.6, .65 + random() * .55);
   }
   place('shoulder-details', x, z);
+
+  function steelworks() {
+    const heat = '#f35830', beam = '#563f48', steel = '#8c8a93', glass = '#385870';
+    const colors = [accent, '#ed4354', ivory, '#15b2c7', '#ff762a'];
+    const local = (name, u, v, rot = 0, h = 0) => place(name, x + u, z + v, rot, h);
+
+    // Keep the loop visible through the start area. The course name is on the
+    // control tower facing the grid rather than on a transverse sign.
+    const control = model('race-control');
+    control.box(0,0,0,11,14,10,'#774949',beam);
+    control.box(0,7.2,0,12,1,11,accent);
+    control.box(0,11.44,0,13.4,3.47,12,dark);
+    control.box(0,14.91,0,15,.53,13,accent);
+    control.box(0,15.44,0,13,2.14,11,glass);
+    control.box(0,17.58,0,15,.7,13,ivory);
+    control.box(0,18.28,0,15,.5,13,heat);
+    for (let i = -2; i <= 2; i++) {
+      control.box(i*2.7,15.4,0,.24,2.16,11.3,dark);
+      control.box(0,15.4,i*2.27,13.3,2.16,.24,dark);
+    }
+    for (let k = 0; k < 4; k++) control.box(0,1.3*k+.8,0,11.4,.82,10.4,glass);
+    control.column(1,18.78,1,.22,.11,11,dark);
+    control.column(1,29.78,1,.33,.29,.51,heat);
+    control.box(1,24.3,1,3.7,.19,.22,ivory);
+    local('race-control', -21.4, 64);
+
+    const festival = model('paddock');
+    // Pennants on sagging lines run parallel to the straight, clear of the cars.
+    for (const sign of [-1,1]) {
+      const u = 13.45 * sign;
+      for (let i = 0; i <= 4; i++) {
+        const v = 7 + i * 18;
+        festival.column(u,0,v,.14,.08,8.35,dark,5);
+        festival.column(u,8.35,v,.18,.16,.28,accent,5);
+        if (i === 4) continue;
+        const rope = (t, drop, sway = 0) => [u+sway,8.2 - Math.sin(Math.PI * t)*1.15 - drop,v + t*18];
+        for (let k = 0; k < 12; k++) {
+          const a = k/12, b = (k+1)/12;
+          festival.face([rope(a,0),rope(b,0),rope(b,.045),rope(a,.045)],dark);
+          festival.face([rope(a,.045),rope(b-.009,.045),rope((a+b)*.5,1.3,-.24*sign)],colors[(k+i)%5]);
+        }
+      }
+      // Two direction pylons frame the exit from the pits.
+      for (const v of [32,57]) {
+        const px = sign * 10.1;
+        festival.box(px,0,v,1.94,.7,1.6,steel);
+        festival.box(px,.7,v,1.52,6,.72,dark);
+        festival.box(px,6.7,v,1.65,.3,.85,accent);
+        for (let row = 0; row < 3; row++) for (const edge of [-1,1]) {
+          const h = 1.16 + row * 1.64, a = px + edge * .66;
+          festival.face([[px,h+.63,v-.4],[a,h,v-.4],[a,h+.6,v-.4],[px,h+1.23,v-.4]],accent);
+        }
+      }
+      for (let k = 0; k < 7; k++) {
+        const px = 9.18 * sign, v = 77 + k * 2.8;
+        festival.box(px,0,v,.65,.11,.65,dark);
+        festival.column(px,.11,v,.28,.189,.35,heat);
+        festival.column(px,.46,v,.189,.123,.23,ivory);
+        festival.column(px,.69,v,.123,.05,.27,heat);
+      }
+    }
+    local('paddock',0,0);
+
+    const truck = model('service-truck');
+    truck.box(0,.66,0,2.52,.62,12.3,dark);
+    truck.box(0,1.28,1.8,2.85,3.27,9.14,ivory);
+    truck.box(0,1.68,1.8,2.88,1.98,9.18,heat);
+    truck.box(0,3.28,1.8,2.94,.54,9.23,accent);
+    truck.box(0,1.23,-4.76,2.74,2.95,2.74,accent);
+    truck.box(0,2.45,-4.92,2.77,1.12,2.53,glass);
+    truck.box(0,1.29,-6.18,1.58,.81,.19,dark);
+    for (const s of [-1,1]) {
+      truck.box(s*1.08,1.37,-6.18,.44,.28,.19,ivory);
+      truck.box(s*1.56,2.7,-5.7,.22,.57,.17,dark);
+      for (const axle of [-4.7,-1.7,3.47,4.92]) {
+        for (const r of [.64,.32]) {
+          const wheel = Array.from({length:10},(_,i) => [
+            s*(r > .5 ? 1.42 : 1.46), .64 + r * Math.cos(i*Math.PI/5), axle + r * Math.sin(i*Math.PI/5)
+          ]);
+          truck.face(wheel,r > .5 ? '#1c2028' : steel);
+        }
+      }
+    }
+    for (const data of [[-16,82,52],[18,72,194],[20,85,194],[82,392,255],[337,509,-172],[246,-97,-200],[284,-96,-210]]) {
+      local('service-truck',...data);
+    }
+
+    // The furnace, its service galleries and the adjoining sawtooth-roof mill
+    // form one reusable block. The repeated structures share their geometry.
+    const mill = model('steel-mill');
+    const rust = '#97534a', zinc = '#ad9890';
+    mill.box(0,0,0,64,14,37,rust,beam);
+    for (let i = -2; i < 2; i++) {
+      const u = i * 16;
+      for (const v of [-18.5,18.5]) {
+        mill.face([[u,14,v],[u+16,14,v],[u+16,19,v]],rust);
+      }
+      mill.face([[u,14,-19],[u+16,19,-19],[u+16,19,19],[u,14,19]],steel);
+      mill.face([[u+16,14,-18.5],[u+16,19,-18.5],[u+16,19,18.5],[u+16,14,18.5]],glass);
+      mill.box(u+16,14,0,.35,.3,37.1,dark);
+    }
+    for (let i = -7; i <= 7; i++) {
+      mill.box(i*4.13,0,0,.49,14,37.7,beam);
+      mill.box(i*4.13+1.96,9.39,0,3.44,2.12,37.3,i%4 ? '#f5aa5c' : glass);
+      if (i%3 === 0) mill.box(i*4.13,0,0,8.8,7.65,37.98,dark);
+    }
+    for (const u of [-21,0,21]) {
+      const tall = u === 0 ? 77 : u < 0 ? 56 : 63;
+      mill.column(u,0,22,4.4,3.35,tall-24,rust,10);
+      for (let k = 0; k < 5; k++) {
+        mill.column(u,tall-24+k*4.8,22,3.35-k*.14,3.21-k*.14,4.8,k%2 ? '#f1dab9' : '#cb4936',10);
+      }
+      for (const y of [tall-25,tall-10,tall]) mill.column(u,y,22,4.1,4.1,.55,dark,10);
+      mill.column(u,tall+.54,22,2.85,2.86,.52,'#ff5425',10);
+    }
+    local('steel-mill',-89,174,268);
+    local('steel-mill',150,340,65);
+    local('steel-mill',274,543,513);
+    local('steel-mill',586,322,315);
+    local('steel-mill',268,-177,928);
+    const furnace = model('blast-furnace');
+    furnace.column(0,0,0,13,13,6,beam,10);
+    furnace.column(0,6,0,9,13,10,rust,10);
+    furnace.column(0,16,0,13,7,23,zinc,10);
+    furnace.column(0,39,0,7,4.2,6,rust,10);
+    furnace.column(0,45,0,4.2,4.2,10,beam);
+    for (const s of [-1,1]) {
+      furnace.column(18*s,0,0,2,2,52,'#b06038');
+      furnace.box(9*s,49,0,18,3.1,3.4,'#b06038');
+      for (const v of [-13,13]) {
+        const u = 14 * s;
+        furnace.box(u,0,v,.93,55,.93,beam);
+        for (let k = 0; k < 5; k++) {
+          const h = k * 10.8, end = k%2 ? v : -v;
+          furnace.face([[u,h,end],[u,h+.75,end],[u,h+10.8,-end],[u,h+10.05,-end]],beam);
+        }
+      }
+    }
+    for (let k = 1; k <= 5; k++) {
+      const h = k * 10.8;
+      furnace.box(0,h,0,31,.7,29,beam);
+      for (const v of [-14.45,14.45]) {
+        furnace.box(0,h+2,v,31,.18,.2,accent);
+        for (let j = -5; j <= 5; j++) furnace.box(j*3,h+.7,v,.16,1.3,.16,accent);
+      }
+    }
+    for (const data of [[89,199,66],[64,253,152],[355,197,412],[558,114,221],[104,-148,185]]) {
+      local('blast-furnace',...data);
+    }
+
+    // Corrugated freight containers and rows of tanks occupy the marshalling
+    // yards behind the service roads, outside the stunt structures.
+    const cargo = model('freight-yard');
+    for (let k = 0; k < 8; k++) {
+      const u = (k % 4 - 1.5) * 13.1, v = k < 4 ? -1.65 : 1.65;
+      for (let j = 0; j < [2,3,2,1,1,1,2,2][k]; j++) {
+        const tint = [rust,'#316779','#d18b38','#a95537','#636779'][(k+j)%5], h = j*2.9;
+        cargo.box(u,h,v,12.4,2.88,2.85,tint,beam);
+        for (let r = -6; r <= 6; r++) cargo.box(u+r,h+.1,v,.062,2.66,2.94,beam);
+        cargo.box(u-4.88,h+1.94,v,1.81,.59,3.01,ivory);
+      }
+    }
+    for (const data of [[-21,310,256],[93,323,256],[314,418,0],[502,297,256],
+      [391,154,256],[522,22,295],[80,-88,0],[334,-36,0],[-45,14,55]]) local('freight-yard',...data);
+    const yard = model('tank-farm');
+    for (const u of [-21,0,21]) {
+      yard.column(u,0,0,9.24,9.24,1,beam,10);
+      yard.column(u,1,0,8.65,8.65,19,zinc,10);
+      yard.column(u,20,0,8.73,2,2.2,steel,10);
+      yard.column(u,22.2,0,1.7,1.7,1.65,beam);
+      for (const h of [3,15]) yard.column(u,h,0,8.77,8.77,1.75,heat,10);
+      for (const h of [8,19.5]) yard.column(u,h,0,8.84,8.84,.32,beam,10);
+      yard.column(u,0,-12,.74,.74,12,steel);
+      yard.box(u,11,-10.11,1.46,1.4,4.36,steel);
+    }
+    for (const h of [2,5]) yard.box(0,h,-12.1,65,1.1,1.03,beam);
+    for (const data of [[-57,328,256],[218,67,0],[351,387,0],[532,202,256],
+      [442,-133,0],[29,-139,0],[136,532,83]]) local('tank-farm',...data);
+
+    // One rotating wheel and one fixed support for the festival midway.
+    const stand = model('wheel-stand'), wheel = model('festival-wheel');
+    stand.box(0,0,0,56,2,14,beam);
+    stand.box(0,2,0,25,5.5,12,heat);
+    stand.box(0,7.5,0,28,.76,13,ivory);
+    for (const v of [-4,4]) {
+      for (const u of [-22,22]) {
+        stand.face([[u-1.6,2,v],[u+1.6,2,v],[1.12,45,v],[-1.12,45,v]],ivory);
+      }
+      stand.box(0,42,v,6.1,6.1,2.2,heat);
+    }
+    const polar = (a,r,v=0) => [Math.cos(a)*r,Math.sin(a)*r,v];
+    for (let i=0; i<48; i++) {
+      const a=i*Math.PI/24, b=(i+1)*Math.PI/24;
+      for (const v of [-1.4,1.4]) {
+        wheel.face([polar(a,35,v),polar(b,35,v),polar(b,36,v),polar(a,36,v)],i%2 ? accent : heat);
+        wheel.face([polar(a,30,v),polar(b,30,v),polar(b,30.55,v),polar(a,30.55,v)],ivory);
+        wheel.face([polar(a,30,v),polar(a+.012,30,v),polar(b+.012,35,v),polar(b,35,v)],heat);
+      }
+      if (i%2 === 0) wheel.face([polar(a-.012,1),polar(a+.012,1),polar(a+.009,30),polar(a-.009,30)],ivory);
+      if (i%3 === 0) {
+        const [u,h]=polar(a,35);
+        // Spherical cabins rotate around their centres, so no individual draw calls are needed.
+        for (const [radius,depth,color] of [[2.77,1.84,colors[i%5]],[1.86,1.96,glass]]) {
+          for (const v of [-depth,depth]) {
+            wheel.face(Array.from({length:10},(_,k)=>[u+radius*Math.cos(k*Math.PI/5),h+radius*Math.sin(k*Math.PI/5),v]),color);
+          }
+        }
+      }
+    }
+    local('wheel-stand',-36,462,55);
+    local('festival-wheel',-36,462,55,45);
+  }
 };

@@ -2,7 +2,7 @@
 
 (() => {
   // A repeatable patch of aggregate. Mipmaps filter the fine grain towards the horizon.
-  function surfaceTexture(gravel, worn = false) {
+  function surfaceTexture(gravel, worn = false, concrete = false) {
     const side = worn ? 768 : 256;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = side;
@@ -15,7 +15,18 @@
       patch.data.set([shade, shade, shade, 255], i);
     }
     context.putImageData(patch, 0, 0);
-    if (gravel) {
+    if (concrete) {
+      context.fillStyle = '#14152381';
+      context.fillRect(0,0,2,side);
+      context.fillRect(0,0,side,2);
+      context.fillStyle = '#fff6db51';
+      context.fillRect(2,2,1,side);
+      context.fillRect(2,2,side,1);
+      for (let i=0; i<95; i++) {
+        context.fillStyle = '#21182911';
+        context.fillRect(random()*side,random()*side,4+random()*11,1+random()*2);
+      }
+    } else if (gravel) {
       for (let i = 0; i < 340; i++) {
         const x = random() * side, y = random() * side, size = 1 + random() * 3;
         context.fillStyle = '#75655661';
@@ -145,6 +156,64 @@
     return map;
   }
 
+  // The loop exposes the zenith. Use the entire upper hemisphere, including
+  // the afterglow over the works and layers of more distant factories.
+  function foundrySky() {
+    const canvas = document.createElement('canvas');
+    const width = canvas.width = 4096, height = canvas.height = 1024;
+    const c = canvas.getContext('2d');
+    const sky = c.createLinearGradient(0,0,0,height);
+    for (const [t,color] of [[0,'#1c2748'],[.46,'#3c5282'],[.74,'#88779a'],[.88,'#f29771'],[.97,'#ffd595'],[1,'#ed966c']]) {
+      sky.addColorStop(t,color);
+    }
+    c.fillStyle = sky;
+    c.fillRect(0,0,width,height);
+    let seed = 8094;
+    const random = () => ((seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296);
+    const glow = c.createRadialGradient(2840,927,24,2840,927,364);
+    glow.addColorStop(0,'#fffada');
+    glow.addColorStop(.14,'#ffd890aa');
+    glow.addColorStop(1,'#ff815200');
+    c.fillStyle = glow;
+    c.fillRect(2476,563,728,728);
+    c.beginPath();
+    c.arc(2840,927,29,0,Math.PI*2);
+    c.fillStyle = '#fff8d8';
+    c.fill();
+    for (let i = 0; i < 380; i++) {
+      const x = random()*width, y = 110 + random()*796;
+      const r = 9+random()*147, h = .07*r + 3;
+      for (const u of [x, x < 166 ? x+width : x-width]) {
+        c.fillStyle = y < 760 ? '#e5c4ba16' : '#65385d2a';
+        c.beginPath();
+        c.ellipse(u,y,r,h,-.037,0,Math.PI*2);
+        c.fill();
+        c.fillStyle = '#ffdb9644';
+        c.beginPath();
+        c.ellipse(u,y+h,r*.76,h*.09,-.037,0,Math.PI*2);
+        c.fill();
+      }
+    }
+    for (const [layer,color] of ['#bf7b6f','#735b6a','#4d4b5c'].entries()) {
+      for (let i = 0; i < 128; i++) {
+        const x = i * 32, y = height - (18 + random()*51) * (1 - .3*layer);
+        c.fillStyle = color;
+        c.fillRect(x,y,33,height-y);
+        if (random() > .66) {
+          const h = random()*55;
+          c.fillRect(x+7,y-h,5,h+1);
+          c.fillStyle = '#ff652e';
+          c.fillRect(x+7,y-h-2,4,2);
+        }
+        c.fillStyle = '#ffca76';
+        for (let k = 0; k < 5; k++) if (random() > .47) c.fillRect(x+3+5*k,y+4,3,1.3);
+      }
+    }
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return map;
+  }
+
   function buildBridgeSign(track) {
     const canvas = document.createElement('canvas');
     canvas.width = 1024;
@@ -162,7 +231,8 @@
     const geometry = new THREE.PlaneGeometry(11.9, 1.94);
     const sign = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture }));
     const [x, , z] = track.path[0];
-    sign.position.set(x, 6.98, z - 35.22);
+    if (track.id === 'hochofen') sign.position.set(x-21.4,13.53,z-57.9);
+    else sign.position.set(x, 6.98, z - 35.22);
     return sign;
   }
 
@@ -206,7 +276,8 @@
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       const asphalt = surfaceTexture(false, !!assets.shapes['asphalt-0']?.roadUV);
-      this.gravel = assets.track.id === 'nordkap' ? waterTexture() : surfaceTexture(true);
+      this.foundry = assets.track.id === 'hochofen' || !!assets.track.stunts?.length;
+      this.gravel = assets.track.id === 'nordkap' ? waterTexture() : surfaceTexture(true,false,this.foundry);
       const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       asphalt.anisotropy = this.gravel.anisotropy = anisotropy;
       this.asphalt = new THREE.MeshLambertMaterial({ map: asphalt, vertexColors: true, side: THREE.DoubleSide });
@@ -216,8 +287,9 @@
       const material = new THREE.MeshBasicMaterial({ color: 0xfffcf8, side: THREE.BackSide, depthWrite: false, fog: false });
       const alpine = this.A.track.id === 'sonnenpass';
       const coast = this.A.track.id === 'nordkap';
-      const openSky = alpine || coast || this.A.track.id === 'flugfeld';
-      const panorama = openSky ? mountainSky(alpine, coast) : new THREE.TextureLoader().load('portal/canyon.webp', texture => {
+      const foundry = this.foundry;
+      const openSky = foundry || alpine || coast || this.A.track.id === 'flugfeld';
+      const panorama = foundry ? foundrySky() : openSky ? mountainSky(alpine, coast) : new THREE.TextureLoader().load('portal/canyon.webp', texture => {
         texture.wrapS = THREE.MirroredRepeatWrapping;
         texture.repeat.x = 2;
         material.map = texture;
@@ -226,7 +298,11 @@
       });
       if (openSky) material.map = panorama;
       panorama.anisotropy = 4;
-      this.horizonMesh = new THREE.Mesh(new THREE.CylinderGeometry(3400, 3400, 2650, 96, 1, true), material);
+      const sky = foundry
+        ? new THREE.SphereGeometry(3400,96,24,0,2*Math.PI,0,Math.PI/2+.011)
+        : new THREE.CylinderGeometry(3400,3400,2650,96,1,true);
+      this.horizonOffset = foundry ? 0 : 1280;
+      this.horizonMesh = new THREE.Mesh(sky,material);
       this.horizonMesh.visible = openSky;
       this.horizonMesh.frustumCulled = false;
       this.horizonMesh.renderOrder = -3;
@@ -237,6 +313,7 @@
     buildTrack(track) {
       const layout = super.buildTrack(track);
       const mountain = track.id === 'sonnenpass', runway = track.id === 'flugfeld', coast = track.id === 'nordkap';
+      const foundry = this.foundry;
       this.scene.fog = coast ? new THREE.Fog(0xa4d4e5, 158, 615) :
         new THREE.Fog(mountain ? 0xb9c8ce : 0xe4b18a, mountain ? 208 : 425, mountain ? 820 : 1750);
       if (mountain || runway || coast) {
@@ -244,7 +321,15 @@
         this.sun.color.setHex(0xffefd2);
         this.hemi.groundColor.setHex(0xb9bbad);
       }
-      if (layout.place.some(p => p.shape === 'timing-bridge')) {
+      if (foundry) {
+        this.scene.fog = new THREE.Fog(0x575160,235,930);
+        this.hemi.color.setHex(0xf0f0ff);
+        // The underside also becomes the driving surface at the top of the loop.
+        this.hemi.groundColor.setHex(0xd4bac4);
+        this.sun.color.setHex(0xffc28f);
+        this.sun.intensity = .85;
+      }
+      if (layout.place.some(p => p.shape === 'race-control' || p.shape === 'timing-bridge')) {
         this.scene.add(buildBridgeSign(track), gridLines(track));
       }
       this.gallery = null;
@@ -260,6 +345,9 @@
         if (p.shape === 'wind-rotor') {
           const phase = n * 1.45;
           this.animated.push(t => { group.children[0].rotation.z = phase + t * 1.27; });
+        }
+        if (p.shape === 'festival-wheel') {
+          this.animated.push(t => { group.children[0].rotation.z = t * .087; });
         }
         if (p.shape === 'balloon') {
           const phase = n * 2.8;
@@ -290,10 +378,10 @@
         mesh.castShadow = false;
       }
       const ground = this.track.children.find(child => child.userData.ground);
-      this.gravel.repeat.setScalar(400000 * this.scale / (coast ? 42 : 4));
+      this.gravel.repeat.setScalar(400000 * this.scale / (coast ? 42 : foundry ? 9 : 4));
       if (coast) ground.position.y = -.163 / this.scale;
       ground.material.dispose();
-      const terrain = coast ? 0xffffff : mountain ? 0x859964 : runway ? 0xb8a578 : 0xdfaf79;
+      const terrain = foundry ? 0x8a8180 : coast ? 0xffffff : mountain ? 0x859964 : runway ? 0xb8a578 : 0xdfaf79;
       ground.material = new THREE.MeshLambertMaterial({ color: terrain, map: this.gravel, depthWrite: false });
       ground.receiveShadow = true;
       return layout;
@@ -312,7 +400,7 @@
         const outside = Math.abs(p.x - x) > 31 || z - p.z < 192 || z - p.z > 324;
         this.gallery.visible = inside || outside;
       }
-      this.horizonMesh.position.set(p.x, p.y + 1280, p.z);
+      this.horizonMesh.position.set(p.x, p.y + this.horizonOffset, p.z);
       this.sun.target.position.copy(p);
       this.sun.position.set(p.x - 54, p.y + 74, p.z + 38);
     }

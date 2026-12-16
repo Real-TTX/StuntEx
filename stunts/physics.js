@@ -79,10 +79,12 @@
       this.reset([0, 1, 0], 0);
     }
     reset(pos, yaw) {
+      this.stunt = null;
       this.pos = pos.slice(); this.vel = [0, 0, 0]; this.w = [0, 0, 0];
       this.q = Q.axisAngle([0, 1, 0], yaw);
       this.gear = 1; this.rpm = this.spec.idleRpm; this.shiftTimer = 0; this.steer = 0;
       this.crashed = false; this.airTime = 0; this.speed = 0; this.surface = SURF_ROAD;
+      this.tyreGrip = this.mu * (this.spec.surfaceGrip[1] || 128) / 256;
       for (const w of this.wheels) {
         w.comp = w.prevComp = w.spin = w.spinRate = w.load = w.slip = 0;
         w.contact = null;
@@ -105,23 +107,29 @@
       return t[i] + (t[i + 1] - t[i]) * (f - i);
     }
     local(v) { return Q.rotate(this.q, v); }
+    get steerLimit() {
+      // The bicycle model gives tan(steer) = wheelbase * lateral acceleration / speed².
+      // Leave grip for the driven wheels under throttle and for countersteering.
+      const speed2 = this.speed * this.speed;
+      const normal = G + (this.spec.downforce ?? .6) * speed2 / this.mass;
+      // The F6 unloads its inner tyres in a turn and needs a larger margin.
+      const usable = this.spec.loadTransfer ? .85 : .95;
+      const limit = Math.atan2(usable * this.wheelbase * this.tyreGrip * normal, speed2);
+      return Math.min(.62 / (1 + Math.abs(this.speed) / 32), limit);
+    }
     step(dt, inp) {
       if (this.crashed) return;
       const up = this.local([0, 1, 0]), fwd = this.local([0, 0, -1]), right = this.local([1, 0, 0]);
       const vLong = V.dot(this.vel, fwd);
       this.speed = vLong;
-      // steering: quicker at low speed, gentler at high speed
-      const maxSteer = 0.62 / (1 + Math.abs(vLong) / 22);
-      let target = inp.steer * maxSteer;
-      if (this.spec.tractionControl) {
-        // Full keyboard lock follows the tightest stable radius at this
-        // speed. Smaller steering corrections keep their original response.
-        const v2 = vLong * vLong;
-        const lateral = this.mu * this.spec.surfaceGrip[1] / 256 * (G + this.spec.downforce * v2 / this.mass);
-        const limit = Math.atan2(this.wheelbase * lateral, v2);
-        target = Math.max(-limit, Math.min(limit, target));
-      }
-      this.steer += Math.max(-dt * 2.6, Math.min(dt * 2.6, target - this.steer));
+      // Build lock progressively on a held key or touch. Unwind faster on
+      // release, and cross zero promptly if the driver asks for the other side.
+      const target = inp.steer * this.steerLimit;
+      const turnIn = .084 + .072 * Math.max(0, 1 - Math.abs(vLong) / 20);
+      const reversing = this.steer * target < 0;
+      const response = reversing ? .016 : Math.abs(target) < Math.abs(this.steer) ? .024 : turnIn;
+      this.steer += (target - this.steer) * (1 - Math.exp(-dt / response));
+      if (!target && Math.abs(this.steer) < .0001) this.steer = 0;
 
       // automatic gearbox using the car's own shift points
       const rears = this.wheels.filter(w => w.rear && w.load > 0);
@@ -145,8 +153,13 @@
       const engineT = this.torqueAt(Math.min(this.rpm, this.spec.maxRpm)) * this.torqueScale * limiter;
       const throttle = this.shiftTimer > 0 ? 0 : inp.throttle;
       const driveF = engineT * ratio * this.finalDrive / this.radius * 0.85 * throttle * (this.gear === -1 ? -1 : 1);
+      if (this.world.stunts?.length) {
+        this.stunt ??= root.StuntExStunts.enter(this, this.world.stunts);
+        if (this.stunt) return root.StuntExStunts.step(this, dt, inp, driveF);
+      }
 
       let F = [0, -G * this.mass, 0], Tq = [0, 0, 0], grounded = 0;
+      let totalLoad = 0, totalGrip = 0;
       const comW = V.add(this.pos, this.local(this.cog));
       const pivot = this.spec.loadTransfer ? comW : this.pos;
       const applyAt = (f, p) => { F = V.add(F, f); Tq = V.add(Tq, V.cross(V.sub(p, pivot), f)); };
@@ -185,6 +198,8 @@
         let fLat = -vs * 11000;
         if (inp.handbrake && w.rear) fLat *= 0.35;
         const lim = mu * fz;
+        totalLoad += fz;
+        totalGrip += lim;
         // Meter the F6's rear torque against remaining grip at each tyre,
         // leaving lateral force available when accelerating out of a bend.
         if (this.spec.tractionControl && w.rear && throttle > 0 && !inp.brake && !inp.handbrake) {
@@ -209,6 +224,9 @@
           applyAt(V.scale(g.axis, -(e * 2600 + ve * 900)), comW);
         }
       }
+      // A single tyre crossing the verge must not switch the whole steering
+      // response to grass. In the air keep the last grounded value.
+      if (totalLoad > 0) this.tyreGrip = totalGrip / totalLoad;
       for (const w of this.wheels) w.spin += (w.spinRate || 0) * dt;
 
       // aero drag and a little downforce

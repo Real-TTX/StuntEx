@@ -101,6 +101,9 @@ h1::after { top: 105%; left: 3%; height: 6%; width: 96%; background: linear-grad
 }
 .modes button[aria-pressed=true], .modes button:hover { color: var(--gold); }
 .modes button[aria-pressed=true]::after { background: currentColor; box-shadow: 0 0 10px #ffc8296b; }
+.modes #stunts { color: #ff9664; }
+.modes #stunts:hover { color: var(--gold); }
+.modes #stunts::after { background: repeating-linear-gradient(90deg, currentColor 0 9px, transparent 9px 13px); }
 .deck { margin: auto; max-width: 1740px; display: grid; grid-template-columns: 1.02fr 1.05fr .92fr .95fr; gap: clamp(9px,1.15vw,24px); }
 .control, .launch {
   height: clamp(80px,11.8vh,148px); min-width: 0; border: 1px solid #647c91; border-radius: 6px;
@@ -186,7 +189,7 @@ h2 { text-transform: uppercase; font: italic 800 clamp(2rem,4vw,3.5rem)/1 var(--
   .launch strong { font-size: 6.6vw; }
   .car-switch { font-size: clamp(20px,4.4vw,28px); }
   .modes { justify-content: space-around; }
-  .modes button { font-size: clamp(1.03rem,4.3vw,1.4rem); padding-inline: .5em; }
+  .modes button { font-size: clamp(.85rem,3.8vw,1.4rem); padding-inline: .24em; }
   h1 { font-size: min(18.5vw,10vh); top: 9vh; }
   .utility { font-size: .92rem; padding: .65em .8em; }
   .tools { gap: .32rem; }
@@ -226,6 +229,10 @@ h2 { text-transform: uppercase; font: italic 800 clamp(2rem,4vw,3.5rem)/1 var(--
 @media (min-width: 900px) {
   dialog.four { width: min(94vw, 1080px); }
   dialog.four #choices { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1000px) {
+  dialog.five { width: min(95vw, 1280px); }
+  dialog.five #choices { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 @media (max-width: 899px) and (min-width: 520px) {
   dialog.four #choices { grid-template-columns: repeat(2, minmax(0,1fr)); }

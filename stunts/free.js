@@ -148,10 +148,23 @@
       cockpitPanel.hidden = !inside;
       cockpitPanel.parentElement.classList.toggle('cockpit-view', inside);
       race.model.setBraking?.(race.mode === 'replay' ? race.rec[race.replay.i].braking : race.mode === 'countdown' || race.braking);
-      if (inside) cockpit.update(race.car);
+      // Keep the shifter running in the exterior views and on replay time.
+      const animationTime = race.mode === 'replay' ? race.replay.t : race.mode === 'countdown' ? -race.count : race.time;
+      cockpit.update(race.car, animationTime, race.visualSteer);
       gateDisplay.textContent = race.mode === 'replay' ? '–' : (race.nextCheckpoint || 0) + '/' + track.checkpoints.length;
       if (rival) {
         rival.present(race, camera);
+        const replay = race.mode === 'replay';
+        const impact = replay ? race.rec[race.replay.i].impact : race.impact;
+        if (impact && (inside || race.view === 'chase')) {
+          // A short, damped jolt moves with the chassis even when inverted.
+          const age = (replay ? race.replay.t : race.time) - impact.time;
+          if (age >= 0 && age < .32) {
+            const kick = impact.strength * Math.sin(age * 52) * Math.exp(-age * 11);
+            camera.translateY(kick * .1);
+            camera.rotateZ(kick * impact.side * .05);
+          }
+        }
         if (race.mode !== 'replay') {
           timeLabel.textContent = rival.playerAhead(race) ? 'Platz 1 / 2' : 'Platz 2 / 2';
           if (rival.finishTime !== null && rivalTime.hidden) {
@@ -201,25 +214,32 @@
     snapshot() {
       const frame = super.snapshot();
       frame.braking = this.braking;
+      if (rival) {
+        frame.rival = rival.snapshot();
+        if (this.impact && this.time - this.impact.time < .32) frame.impact = this.impact;
+      }
       return frame;
     }
-    update(dt) {
-      const frames = this.rec.length;
-      super.update(dt);
-      if (!rival || this.mode === 'replay') return;
-      rival.advanceTo(this.time, this.car);
-      if (this.rec.length > frames) this.rec.at(-1).rival = rival.snapshot();
+    afterPhysicsStep(dt) {
+      if (!rival) return;
+      const hit = rival.advanceStep(dt, this.car);
+      if (hit && hit.speed > 1.5 && (!this.impact || this.time - this.impact.time > .18)) {
+        this.impact = { time: this.time, strength: Math.min(1, hit.speed / 10), side: hit.side };
+      }
     }
     recover(automatic) {
       super.recover(automatic);
       // In a duel, losing speed and track position is the penalty.
-      if (duel) this.penalty = 0;
+      if (rival) {
+        this.penalty = 0;
+        this.impact = null;
+        StuntExContacts.clearSpawn(this.car, rival.car);
+      }
     }
     finish() {
       this.mode = 'finished';
       showMessage('');
       if (rival) {
-        rival.advanceTo(this.time, this.car);
         const player = 'Du · ' + formatTime(this.time);
         const score = rival.finishTime === null ? Math.ceil(rival.distanceToFinish()) + ' m zurück' : formatTime(rival.finishTime);
         const other = rival.driver.name + ' · ' + score;
@@ -240,6 +260,8 @@
     }
   }
   const game = new Race({ assets, world, renderer, camera, hud, audio, transmission, practice, quickRecovery: true });
+  const stunt = choice.get('stunt');
+  if (practice && track.practice && Object.hasOwn(track.practice, stunt)) game.practiceStart = track.practice[stunt];
   await game.load(track.id, carId);
   game.view = 'cockpit';
   document.title = (practice ? 'Freie Fahrt · ' : '') + track.name + ' · StuntEx';
@@ -261,12 +283,13 @@
     byId('rival').style.setProperty('--rival', driver.color);
     byId('map').setAttribute('aria-label', 'Streckenkarte mit beiden Wagen und nächstem Kontrollpunkt');
     byId('race-setup').textContent += ' · Duell gegen ' + driver.name;
-    byId('race-help').textContent = 'Durchfahre alle Kontrollpunkte in der richtigen Reihenfolge und komm als Erster ins Ziel.';
+    byId('race-help').textContent = 'Durchfahre alle Kontrollpunkte und komm als Erster ins Ziel. Lass beim Überholen Platz. Bei Berührung können beide Wagen ausbrechen.';
     byId('recover').textContent = 'Zurücksetzen';
     document.title = 'Duell gegen ' + driver.name + ' · ' + track.name + ' · StuntEx';
   }
   if (practice) {
-    byId('recover').textContent = 'Zurücksetzen';
+    if (game.practiceStart) byId('practice-label').textContent = game.practiceStart.name;
+    byId('recover').textContent = game.practiceStart ? 'Wiederholen' : 'Zurücksetzen';
     byId('map').setAttribute('aria-label', 'Streckenkarte mit Fahrzeugposition');
     byId('view').closest('main').setAttribute('aria-label', 'StuntEx Freie Fahrt');
   }
@@ -276,7 +299,10 @@
     'Halte im Stand die Bremse, um rückwärts zu fahren.';
   notice.classList.remove('busy');
   if (wantsCustom && !custom) flash('Die eigene Strecke ist in diesem Browser nicht verfügbar. Du fährst auf Kupfergrat.');
-  else if (!matchMedia('(any-pointer: coarse)').matches && innerWidth > 680) {
+  else if (game.practiceStart) {
+    flash(game.practiceStart.name + ' · Geradeaus Gas geben · ' +
+      (matchMedia('(any-pointer: coarse)').matches ? 'Pause → Wiederholen' : 'R zum Wiederholen'));
+  } else if (!matchMedia('(any-pointer: coarse)').matches && innerWidth > 680) {
     flash(manual ? '↑ Gas · ← → Lenken · A / Z oder + / − Schalten' : '↑ Gas · ↓ Bremse · ← → Lenken');
   }
 
@@ -341,6 +367,7 @@
     timeLabel.textContent = 'Rundenzeit';
     rivalTime.hidden = true;
     rival?.restart();
+    game.impact = null;
     game.view = 'cockpit';
     game.restart();
     if (menu.open) closeMenu();

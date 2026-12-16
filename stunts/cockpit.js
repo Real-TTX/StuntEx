@@ -56,6 +56,13 @@
       <stop stop-color="#eae6d6"/><stop offset=".14" stop-color="#a7adaa"/><stop offset=".44" stop-color="#687677"/>
       <stop offset=".59" stop-color="#3a474a"/><stop offset=".83" stop-color="#1a2529"/><stop offset="1" stop-color="#4a5555"/>
     </radialGradient>
+    <linearGradient id="cp-suede" x1="0" x2=".95" y1=".14" y2=".37">
+      <stop stop-color="#181c20"/><stop offset=".22" stop-color="#41474d"/><stop offset=".64" stop-color="#262d34"/>
+      <stop offset=".86" stop-color="#171d25"/><stop offset="1" stop-color="#080f18"/>
+    </linearGradient>
+    <linearGradient id="cp-cloth" x1=".2" x2=".8" y1="0" y2="1">
+      <stop stop-color="#eee9dc"/><stop offset=".5" stop-color="#a8acad"/><stop offset="1" stop-color="#555f68"/>
+    </linearGradient>
     <pattern id="cp-grain" width="7" height="6" patternUnits="userSpaceOnUse">
       <path d="M.6 1.8l1.5-.3m1.7 2.4l1.2-.5m1.2 2l1-.3" fill="none" stroke="#cfcec0" stroke-opacity=".14" stroke-width=".65"/>
       <path d="M1 3.9l1.6-.4M4 .6l1.2-.3" stroke="#0c1214" stroke-opacity=".28" stroke-width=".9"/>
@@ -153,6 +160,34 @@
     </g>`;
   }
 
+  // The thumb wraps around the inside of the rim. The outer fingers and
+  // wrist are mirrored for the other hand, with sleeves extending off screen.
+  function glove(side) {
+    return `<g transform="scale(${side} 1)" stroke-linejoin="round">
+      <path d="M-25 43l18-14 40-5 109 231-106 25-37-141Z" fill="url(#cp-suede)" stroke="#0a0f17" stroke-width="4"/>
+      <path d="M17 66l86 178-49 14L4 69Z" fill="var(--shell)"/>
+      <path d="M0 65l51 192" stroke="#f8efdb" stroke-width="5"/>
+      <path d="M-22 35q-7-10-10-24l-10-20q-6-12 0-17 6-5 14 2l8 5-2-9q-5-13 9-14l10 1q8-2 17 2 10 2 14 11 8 7 11 17l-3 32q0 12-9 24l-11 12-27-1z" fill="url(#cp-suede)" stroke="#0b1017" stroke-width="3"/>
+      <path d="M-29 9l-12-19q-6-12 1-14 5-2 12 5l13 8 8 17-11 13z" fill="url(#cp-cloth)" stroke="#0d1317" stroke-width="1.8"/>
+      <path d="M-37-23l7 6-8 9-5-10z" fill="var(--shell)"/>
+      <g stroke="#11161b" stroke-width="2">
+        <path d="M-20-26q-5-16 7-16l12 1 4 25-18 2z" fill="url(#cp-cloth)"/>
+        <path d="M-3-41q11-3 16 3l6 22-16 1z" fill="url(#cp-cloth)"/>
+        <path d="M13-38q10 0 15 11l4 14-13 1z" fill="url(#cp-cloth)"/>
+        <path d="M28-28q11 6 11 18l-7 4z" fill="#87919a"/>
+      </g>
+      <path d="M-20-26l17-4 18 2 13 6" fill="none" stroke="#3b4146" stroke-width="2.6"/>
+      <path d="M-15-9q10-8 25-5l19 9 2 12-8 17-20 8-19-24z" fill="var(--shell)" stroke="#070d12" stroke-width="2.6"/>
+      <path d="M-13-7q13-9 26-4l14 7-3 6-18-1-11 6z" fill="var(--shell-light)" opacity=".8"/>
+      <path d="M-3 15L5 2h6L3 15zm10 0L14 4l5 8-2 3z" fill="#fff7df"/>
+      <path d="M-17 1l17 32 19 3 12-12" fill="none" stroke="#a2a3a1" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <path d="M-19 38l50-10 11 23-58 17z" fill="url(#cp-suede)" stroke="#0d1319" stroke-width="3"/>
+      <path d="M-16 40l45-9m-42 33l52-15" stroke="#737b82" stroke-width="1.6"/>
+      <path d="M-13 45l42-10 4 10-42 13z" fill="var(--shell)"/>
+      <path d="M-6 44l4 11m3-13 4 11" stroke="#f6f3e7" stroke-width="3"/>
+    </g>`;
+  }
+
   function selector(sprint, manual) {
     // A stitched surround encloses the shifter boot or the machined open gate.
     const shell = sprint ? 'M-117 108l12-181q1-25 23-25H82q23 0 24 25l12 181Z'
@@ -178,6 +213,8 @@
         <path d="M7-53v96m20-96v96" stroke="#3b4549" stroke-width="2.4"/>
         <path d="M16-46v83" stroke="#667172" stroke-width="10" stroke-linecap="round"/>
         <path d="M16-46v83" stroke="#090e11" stroke-width="6" stroke-linecap="round"/>
+        <g data-part="ratios">${Array.from({ length: sprint ? 4 : 5 }, (_, i) =>
+          `<rect x="57" y="${29 - i * 17}" width="8" height="11" rx="1.8" fill="var(--lamp)" opacity=".2"/>`).join('')}</g>
         <g data-part="gate-labels" font-size="23" font-weight="850" text-anchor="middle" fill="#a2aaa8">
           <text x="-41" y="-32">R</text><text x="-41" y="2">N</text><text x="-41" y="36">D</text>
         </g>
@@ -227,7 +264,7 @@
       <g transform="scale(${sign} 1)">
         <g data-part="${sign > 0 ? 'up' : 'down'}-paddle">
           <path d="M142-70l13-63q3-15 17-17l35-5q12-1 16 11l10 46-22 66z" fill="url(#cp-metal)" stroke="#0a1116" stroke-width="5"/>
-          <path d="M161-117l5-25 46-6 7 28-14 40-47-7z" fill="#192531"/>
+          <path d="M161-117l5-25 46-6 7 28-14 40-47-7z" fill="currentColor"/>
           <path d="M177-132h24${sign > 0 ? 'm-12-12v24' : ''}" stroke="#fff1d2" stroke-width="6" stroke-linecap="round"/>
         </g>
         <path d="M82-88l130-21q52-3 64 40q20 86-7 144q-9 24-37 25l-153-14 5-30 128 9q20-6 20-58l-9-67q-5-17-24-11l-100 27z" fill="url(#cp-chrome)" stroke="#090f12" stroke-width="7"/>
@@ -268,6 +305,8 @@
       </g>
       <path d="M-105 70h40l7 13h-38zm210 0H65l-7 13H96Z" fill="#1851cf"/>
       <text data-part="model" y="84" text-anchor="middle" fill="#edeff3" font-style="italic" font-weight="800" font-size="16" letter-spacing="2">VEKTOR F6</text>
+      <g transform="translate(-256 -3) scale(1.05)">${glove(-1)}</g>
+      <g transform="translate(256 -3) scale(1.05)">${glove(1)}</g>
     </g></g>`;
   }
 
@@ -300,6 +339,10 @@
       this.prefix = `stuntex-cockpit-${++instanceCount}-`;
       container.classList.add('stuntex-cockpit');
       container.setAttribute('aria-hidden', 'true');
+      this.overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      this.overlay.classList.add('shift-overlay');
+      this.overlay.setAttribute('aria-hidden', 'true');
+      container.parentElement.querySelector('.dashboard')?.append(this.overlay);
       this.observer = new ResizeObserver(() => this.resize());
       this.observer.observe(container);
       this.observer.observe(container.parentElement);
@@ -312,6 +355,7 @@
       this.formula = model === 'formula';
       const sprint = model === 'sprint';
       this.plate = [];
+      this.changed = -Infinity;
       this.gear = this.maxRpm = this.speed = this.rpm = this.steer = this.lit = null;
       this.knob = [0, 0];
       const graphic = `<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" aria-hidden="true">
@@ -336,13 +380,24 @@
           <path d="M-36 24h72" stroke="#b6ae97" stroke-width="1.4"/>
         </g>
         <g data-part="cluster">${cluster(sprint)}</g>
-        <g data-part="shifter">${selector(sprint, manual)}</g>
-        <g data-part="wheel-mount"><g data-part="wheel">${wheel()}</g></g>`}
+        <g data-part="shifter"><g data-part="assembly">${selector(sprint, manual)}</g></g>
+        <g data-part="wheel-mount"><g data-part="wheel">${wheel()}</g></g>
+        <g data-part="left-hand">${glove(-1)}</g><g data-part="right-hand">${glove(1)}</g>`}
       </svg>`;
       container.innerHTML = graphic.replaceAll('cp-', this.prefix);
       this.svg = container.firstElementChild;
       this.parts = {};
       for (const element of this.svg.querySelectorAll('[data-part]')) this.parts[element.dataset.part] = element;
+      // Reuse the live geometry. Exterior and replay views always show the
+      // same moving mechanism as the cockpit, without a second gear state.
+      const source = this.formula ? this.parts.wheel : this.parts.assembly;
+      source.id = this.prefix + 'selector';
+      this.overlay.dataset.model = model;
+      this.overlay.setAttribute('viewBox', this.formula ? '-336 -180 672 320' : '-137 -116 274 210');
+      // Paint servers inside a display:none cockpit are not available to
+      // the exterior SVG. Keep them on the always-mounted instrument overlay.
+      this.overlay.innerHTML = `<use href="#${source.id}"/>`;
+      this.overlay.prepend(this.svg.querySelector('defs'));
       this.parts.transmission.textContent = manual ? (this.formula ? 'SEQ' : 'MANUAL') : 'AUTO';
       if (!this.formula) {
         this.parts.model.textContent = sprint ? 'SPRINT RS' : 'APEX GT';
@@ -392,6 +447,8 @@
       this.parts.cluster.setAttribute('transform', `translate(${driver} ${compact ? 24 : 0}) scale(${clusterScale})`);
       this.parts['wheel-mount'].setAttribute('transform', `translate(${driver} 278) scale(${1.34 * clusterScale} .69)`);
       this.parts.shifter.setAttribute('transform', `translate(${shifter} ${298 - shifterScale * 94}) scale(${shifterScale}) skewX(-5)`);
+      this.layout = { driver, clusterScale, shifter, shifterScale };
+      this.moveHands(this.steer || 0, 0);
       // The route monitor occupies the space to the right of the gearbox when
       // it fits. On portrait screens it stays in the HUD instead.
       const buttons = frame.querySelector('.pedals')?.getBoundingClientRect();
@@ -466,11 +523,12 @@
         // cache the small reflected view on the GPU between updates.
         renderer.shadowMap.autoUpdate = false;
         if (now - m.lastUpdate >= 80) {
-          const [x, y, z] = this.car.local([0, 0, 1]);
-          const p = m.rear.position.copy(camera.position);
-          p.y += .08;
+          // Both the offset and the tilt are relative to the chassis, even
+          // when the car is pointing straight up or hanging upside down.
+          const [x, y, z] = this.car.local([0, -.06, 1]);
+          const p = m.rear.position.copy(camera.position).addScaledVector(camera.up, .08);
           m.rear.up.copy(camera.up);
-          m.rear.lookAt(p.x + x, p.y + y * .64 - .06, p.z + z);
+          m.rear.lookAt(p.x + x, p.y + y, p.z + z);
           renderer.setRenderTarget(m.target);
           renderer.render(scene, m.rear);
           renderer.setRenderTarget(null);
@@ -516,11 +574,11 @@
       // The rod must cross the neutral channel before moving into the next slot.
       this.plate = this.manual ? [[x,y], [x,0], [target[0],0], target] : [[x,y], target];
       this.travel = this.manual ? Math.abs(y) + Math.abs(target[0] - x) + Math.abs(target[1]) : Math.abs(target[1] - y);
-      this.shiftStart = now;
+      this.shiftStart = now + (this.manual ? 85 : 15);
     }
 
     moveLever(now) {
-      const elapsed = Math.min(1, (now - this.shiftStart) / 235);
+      const elapsed = Math.max(0, Math.min(1, (now - this.shiftStart) / 275));
       const progress = elapsed * elapsed * (3 - 2 * elapsed);
       let distance = this.travel * progress;
       let [x, y] = this.plate[0];
@@ -539,8 +597,28 @@
       if (elapsed === 1) this.plate = [];
     }
 
-    update(car) {
-      if (this.container.hidden) return;
+    moveHands(steer, reach) {
+      if (!this.layout) return;
+      const { driver, clusterScale, shifter, shifterScale } = this.layout;
+      for (const side of [-1, 1]) {
+        const radians = steer * Math.PI / 180 - side * .38;
+        let x = driver + side * 120 * Math.cos(radians) * 1.34 * clusterScale;
+        let y = 278 + side * 120 * Math.sin(radians) * .69;
+        let tilt = steer * .45 - side * 8;
+        if (side > 0 && reach) {
+          // Meet the right side of the knob as the lever traverses the H.
+          const [sx, sy] = this.knob;
+          x += (shifter + (sx + 36 - (sy - 41) * .0875) * shifterScale - x) * reach;
+          y += (298 + (sy - 123) * shifterScale - y) * reach;
+          tilt += (-20 - tilt) * reach;
+        }
+        const hand = this.parts[side > 0 ? 'right-hand' : 'left-hand'];
+        hand.setAttribute('transform', `translate(${x} ${y}) rotate(${tilt}) scale(${clusterScale * .85})`);
+      }
+      this.reach = reach;
+    }
+
+    update(car, seconds = performance.now() / 1000, steering = car.steer) {
       this.car = car;
       const count = Math.max(4, Math.min(6, Math.round(car.spec?.numGears || 5)));
       const model = car.modelId === 'formula' || count === 6 ? 'formula'
@@ -554,14 +632,25 @@
         this.maxRpm = maxRpm;
       }
       const gear = car.gear >= -1 && car.gear <= count ? car.gear : 0;
-      const now = performance.now();
+      const now = seconds * 1000;
+      if (now < this.lastTick) {
+        this.gear = null;
+        this.changed = -Infinity;
+      }
+      this.lastTick = now;
       if (gear !== this.gear) {
+        if (this.gear !== null) {
+          this.changed = now;
+          this.fromReach = this.reach || 0;
+          this.ratioPulse = !manual;
+        }
         const label = gear < 0 ? 'R' : gear === 0 ? 'N' : gear;
         this.parts.gear.textContent = label;
         if (this.formula) {
-          if (manual && this.gear !== null) {
-            const paddle = this.parts[gear > this.gear ? 'up-paddle' : 'down-paddle'];
-            paddle.animate([{ transform: 'translateY(12px)', filter: 'brightness(2)' }, { transform: 'none' }], 210);
+          this.paddle = manual && this.gear !== null ? this.parts[gear > this.gear ? 'up-paddle' : 'down-paddle'] : null;
+          for (const part of [this.parts['up-paddle'], this.parts['down-paddle']]) {
+            part.setAttribute('color', '#192531');
+            part.removeAttribute('transform');
           }
         } else {
           const detent = Math.sign(gear);
@@ -570,13 +659,51 @@
           }
           this.parts.engaged.textContent = !manual && gear > 0 ? 'D' : label;
           this.parts['gear-value'].textContent = label;
+          if (!manual) {
+            const ratios = this.parts.ratios.children;
+            for (let i = 0; i < ratios.length; i++) ratios[i].setAttribute('opacity', i < gear ? 1 : .2);
+          }
         }
         this.gear = gear;
       }
       if (this.plate.length) this.moveLever(now);
+      const age = now - this.changed;
+      this.overlay.classList.toggle('changing', this.container.hidden && age < 1400);
+      if (this.ratioPulse) {
+        // The automatic's selector stays in D as the transmission shifts.
+        // Roll the ratio digit into place and light its new step instead.
+        const pulse = Math.max(0, 1 - age / 420);
+        const slide = (pulse ** 2 * (this.formula ? 14 : 6)).toFixed(2);
+        this.parts['gear-value'].setAttribute('transform', `translate(0 ${slide})`);
+        if (!this.formula) this.parts.gear.setAttribute('transform', `translate(0 ${slide})`);
+        this.parts.gear.setAttribute('fill', pulse > .35 ? '#ffffff' : this.formula ? '#ffdd4e' : '#ffc365');
+        if (this.parts.ratios) {
+          for (const [i, lamp] of Array.from(this.parts.ratios.children).entries()) {
+            const active = i === this.gear - 1;
+            lamp.setAttribute('width', active ? 8 + pulse * 8 : 8);
+            lamp.setAttribute('fill', active && pulse > .35 ? '#fff' : 'var(--lamp)');
+          }
+        }
+        if (!pulse) this.ratioPulse = false;
+      }
+      if (this.paddle) {
+        const travel = Math.max(0, 1 - age / 280);
+        this.paddle.setAttribute('transform', `translate(0 ${travel * 14})`);
+        this.paddle.setAttribute('color', travel > .25 ? '#cc641e' : '#192531');
+        if (!travel) this.paddle = null;
+      }
+      if (this.container.hidden && (!this.formula || age >= 1400)) return;
       const speed = Math.max(0, Math.round(Math.abs(car.kmh || 0)));
       const rpm = Math.max(0, car.rpm || 0);
-      const steer = Math.round(Math.max(-1, Math.min(1, car.steer || 0)) * (this.formula ? 28 : 210));
+      // The physics already rate-limits the rack. Preserve small high-speed
+      // corrections while keeping both wrists within reach at full lock.
+      const steer = Math.atan((steering || 0) * 4.5) * (this.formula ? 15 : 53);
+      if (!this.formula) {
+        const start = this.fromReach || 0;
+        const t = manual ? Math.max(0, Math.min(1, start + age / 110, (505 - age) / 145)) : 0;
+        const reach = t * t * (3 - 2 * t);
+        if (reach || this.reach || steer !== this.steer) this.moveHands(steer, reach);
+      }
       if (steer !== this.steer) {
         this.parts.wheel.setAttribute('transform', `rotate(${steer})`);
         this.steer = steer;
@@ -609,6 +736,7 @@
         this.mirror.target.dispose();
       }
       this.svg?.remove();
+      this.overlay.remove();
       this.container.classList.remove('stuntex-cockpit', 'map-docked');
     }
   }

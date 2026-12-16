@@ -125,7 +125,9 @@ details p { color: var(--soft); }
   .map, .dashboard { padding: 6px 8px; }
   .map canvas { width: 90px; height: 48px; margin: auto; }
   .map-legend { gap: 4px; font-size: 8px; padding-top: 3px; margin-top: 2px; }
-  .dashboard { width: 130px; }
+  .dashboard { width: min(48vw, 158px); }
+  #speed { font-size: 32px; }
+  .shift { padding-left: 7px; }
   .command { min-height: 44px; padding: 0 10px; }
   .timing { min-width: 114px; padding: 6px 8px; }
   h1 { margin-bottom: 5px; font-size: 14px; }

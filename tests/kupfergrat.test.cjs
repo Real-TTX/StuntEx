@@ -6,7 +6,7 @@ global.addEventListener = () => {};
 global.ImageData = class {
   constructor(w, h) { this.data = new Uint8ClampedArray(w * h * 4); }
 };
-for (const name of ['math', 'physics', 'assets', 'game', 'free-scenery', 'free-track', 'track-editor-data', 'free-assets']) {
+for (const name of ['math', 'physics', 'assets', 'game', 'free-scenery', 'stunt-course', 'free-track', 'track-editor-data', 'free-assets']) {
   require('../stunts/' + name + '.js');
 }
 
@@ -37,7 +37,8 @@ test('free driving starts immediately and can pass the finish repeatedly without
 });
 
 for (const [id, track] of [
-  ...[...Object.values(StuntExTracks), StuntExCustomTrack.build(StuntExCustomTrack.template())]
+  ...[...Object.values(StuntExTracks), StuntExCustomTrack.build(StuntExCustomTrack.template()),
+    StuntExCustomTrack.build(StuntExCustomTrack.stuntTemplate())]
     .flatMap(track => ['apex', 'sprint', 'formula'].map(id => [id, track])),
 ]) test(id + ' finishes ' + track.name, async t => {
   const game = await loadRace(id, 'auto', track);
@@ -48,6 +49,10 @@ for (const [id, track] of [
   // Follow the centreline using actual steering and pedals. Give the first straight
   // enough throttle for the crest and take the bends at a comfortable speed.
   game.input = () => {
+    if (game.car.stunt) {
+      closest = game.car.stunt.index;
+      return { steer: 0, throttle: game.car.speed < 26 ? 1 : 0, brake: 0 };
+    }
     let best = closest;
     for (let k = 1; k <= 6; k++) {
       const i = (closest + k) % path.length;
@@ -86,6 +91,57 @@ for (const [id, track] of [
   assert.equal(game.nextCheckpoint, track.checkpoints.length);
   t.diagnostic(game.nextCheckpoint + ' gates in ' + game.time.toFixed(2) + ' s; ' + airTime.toFixed(2) +
     ' s airborne; ' + timeOnBank.toFixed(2) + ' s on the banking');
+});
+
+for (const [name, start] of Object.entries(StuntExTracks.hochofen.practice)) {
+  test('Hochofen practice replays the approach to ' + name + ' on reset', async () => {
+    const game = await loadRace('apex', 'auto', StuntExTracks.hochofen, true);
+    game.practiceStart = start;
+    game.restart();
+    const grid = game.car.pos.slice();
+    game.keys.add('ArrowUp');
+    let active = false, completed = false;
+    for (let i = 0; i < 17 * 60; i++) {
+      game.update(1 / 60);
+      if (name === 'jump') {
+        if (game.car.airTime > .6) active = true;
+        if (active && game.car.wheels.every(w => w.load > 0)) completed = true;
+      } else {
+        if (game.car.stunt?.section.kind === name && game.car.local([0,1,0])[1] < -.99) active = true;
+        if (active && !game.car.stunt) completed = true;
+      }
+      if (completed) break;
+    }
+    assert.equal(completed, true);
+    assert.equal(game.recoveredAt, -Infinity);
+    assert.equal(game.rec.length, 0);
+    game.recover();
+    assert.deepEqual(game.car.pos, grid);
+    assert.equal(game.car.stunt, null);
+    assert.equal(game.penalty, 0);
+  });
+}
+
+test('Hochofen gates require the loop and the replay preserves the inverted pose', async () => {
+  const game = await loadRace('sprint', 'auto', StuntExTracks.hochofen);
+  const gateIndex = game.checkpoints.findIndex(g => g.section?.kind === 'loop');
+  game.nextCheckpoint = gateIndex;
+  game.checkGate([380, 0, -435], [380, 0, -521]);
+  assert.equal(game.nextCheckpoint, gateIndex);
+  game.restart();
+  game.keys.add('ArrowUp');
+  for (let i = 0; i < 20 * 60; i++) {
+    game.update(1 / 60);
+    if (game.nextCheckpoint > gateIndex && !game.car.stunt) break;
+  }
+  const top = game.rec.find(s => s.stunt && Q.rotate(s.q, [0,1,0])[1] < -.999);
+  assert.ok(top);
+  game.hud.replay = () => {};
+  game.startReplay();
+  game.updateReplay(top.t);
+  assert.equal(game.car.stunt.section.kind, 'loop');
+  assert.ok(game.car.local([0,1,0])[1] < -.999);
+  assert.ok(Math.abs(game.car.stunt.distance - top.stunt.distance) < .001);
 });
 
 test('Kupfergrat has a smooth 25-degree bank in its collision surface', async () => {

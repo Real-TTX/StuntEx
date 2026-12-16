@@ -17,11 +17,17 @@
     { id: 'manual', name: 'Handschaltung', description: 'A schaltet hoch, Z herunter. Auf Touchscreens mit + und −.' },
   ];
   const features = {
+    hochofen: 'Looping, Schraube und zwei Schanzen',
     kupfergrat: 'Sprung und Steilkurve',
     sonnenpass: 'Viadukt und Passstraße',
     nordkap: 'Küstenviadukt und Felsgalerie',
     flugfeld: 'Doppelsprung und S-Kurve',
   };
+  const practice = [
+    { id: 'loop', photo: 'hochofen', description: '38 Meter hoch, einmal kopfüber.' },
+    { id: 'roll', photo: 'roll', description: 'Dreh dich auf der Hochstraße um 360°.' },
+    { id: 'jump', photo: 'jump', description: 'Gib Gas und lande hinter der Schanze.' },
+  ].map(item => ({ ...item, name: StuntExTracks.hochofen.practice[item.id].name }));
   const storageKey = 'stuntex:garage:v1';
   const selection = Object.fromEntries(new FormData(form));
   let showroom;
@@ -33,9 +39,9 @@
   }
 
   function courseInfo(id, key, name, points, description) {
-    const distance = points.reduce((sum, [x, z], i) => {
-      const [nextX, nextZ] = points[(i + 1) % points.length];
-      return sum + Math.hypot(nextX - x, nextZ - z);
+    const distance = points.reduce((sum, [x, z, h], i) => {
+      const [nextX, nextZ, nextH] = points[(i + 1) % points.length];
+      return sum + Math.hypot(nextX - x, nextZ - z, nextH - h);
     }, 0);
     const length = (distance / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' km';
     return { id, key, name, points, length, description };
@@ -43,10 +49,10 @@
   function restore() {
     const library = custom.library();
     courses = Object.values(StuntExTracks).map(t =>
-      courseInfo(t.id, t.id, t.name, t.path.map(([x, , z]) => [x, z]), features[t.id]));
+      courseInfo(t.id, t.id, t.name, t.path.map(([x, y, z]) => [x, z, y]), features[t.id]));
     for (const t of library.tracks) {
       courses.push(courseInfo('custom:' + t.key, custom.layoutId(t), t.name,
-        custom.sample(t).map(p => [p.x, p.z]), 'Eigene Strecke'));
+        custom.sample(t).map(p => [p.x, p.z, p.h]), 'Eigene Strecke'));
     }
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; }
@@ -139,6 +145,7 @@
     $('#picker-title').textContent = title;
     $('.edit-link').hidden = key !== 'track';
     dialog.classList.toggle('four', list.length >= 4);
+    dialog.classList.toggle('five', key === 'track' && list.length >= 5);
     choices.replaceChildren();
     for (const item of list) {
       const button = element('button');
@@ -146,7 +153,12 @@
       button.value = item.id;
       button.setAttribute('aria-pressed', selection[key] === item.id && (key !== 'rival' || selection.mode === 'duel'));
       let hint, detail = item.description;
-      if (key === 'rival') {
+      if (key === 'stunt') {
+        const scene = element('span', null, 'landscape');
+        scene.style.backgroundImage = 'url(portal/' + item.photo + '.webp)';
+        button.append(scene);
+        hint = 'Hochofen · Freie Fahrt';
+      } else if (key === 'rival') {
         const portrait = element('span', null, 'portrait');
         portrait.dataset.driver = item.id;
         button.append(portrait);
@@ -176,6 +188,13 @@
       text.append(element('small', hint), element('strong', item.id === 'manual' && selection.car === 'formula' ? 'Sequenziell' : item.name), element('span', detail));
       button.append(text);
       button.addEventListener('click', () => {
+        if (key === 'stunt') {
+          dialog.close();
+          location.assign('fahren?' + new URLSearchParams({
+            mode: 'free', track: 'hochofen', stunt: item.id, car: selection.car, gear: selection.gear,
+          }));
+          return;
+        }
         select(key, item.id);
         dialog.close();
       });
@@ -193,6 +212,7 @@
   $('#car').onclick = () => picker('car', 'Fahrzeug', cars);
   $('#rival').onclick = () => picker('rival', 'Gegner', drivers);
   $('#course').onclick = () => picker('track', 'Strecke', courses);
+  $('#stunts').onclick = () => picker('stunt', 'Stunts üben', practice);
   $('#gear').onclick = () => picker('gear', 'Getriebe', gears);
   $('.close').onclick = () => dialog.close();
   dialog.addEventListener('click', e => {

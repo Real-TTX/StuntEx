@@ -8,6 +8,9 @@
   <link rel="icon" href="portal/icon.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="portal/pitlane.webp">
   <link rel="preload" as="image" href="portal/juri.webp">
+  <link rel="preload" as="image" href="portal/hochofen.webp">
+  <link rel="preload" as="image" href="portal/roll.webp">
+  <link rel="preload" as="image" href="portal/jump.webp">
   <link rel="preload" as="image" href="portal/kupfergrat.webp">
   <link rel="preload" as="image" href="portal/sonnenpass.webp">
   <link rel="preload" as="image" href="portal/flugfeld.webp">
@@ -17,6 +20,7 @@
   <script defer src="math.js"></script>
   <script defer src="physics.js"></script>
   <script defer src="car-model.js"></script>
+  <script defer src="stunt-course.js"></script>
   <script defer src="free-track.js"></script>
   <script defer src="track-editor-data.js"></script>
   <script defer src="rivals.js"></script>
@@ -47,10 +51,11 @@
         <button type="button" data-mode="duel" aria-pressed="true">Duell</button>
         <button type="button" data-mode="time" aria-pressed="false">Zeitfahren</button>
         <button type="button" data-mode="free" aria-pressed="false">Freie Fahrt</button>
+        <button type="button" id="stunts" aria-haspopup="dialog">Stunts üben</button>
       </div>
       <form class="deck" action="fahren" method="get" aria-label="Startaufstellung">
         <input type="hidden" name="car" value="apex">
-        <input type="hidden" name="track" value="kupfergrat">
+        <input type="hidden" name="track" value="hochofen">
         <input type="hidden" name="gear" value="auto">
         <input type="hidden" name="mode" value="duel">
         <input type="hidden" name="rival" value="nico">
@@ -61,7 +66,7 @@
         </button>
         <button class="control" id="course" type="button" aria-haspopup="dialog">
           <canvas width="246" height="180" id="preview-map" aria-hidden="true"></canvas>
-          <span class="readout"><small>Strecke</small><strong id="course-name">Kupfergrat</strong><span id="course-length"></span></span>
+          <span class="readout"><small>Strecke</small><strong id="course-name">Hochofen</strong><span id="course-length"></span></span>
           <i class="chevron"></i>
         </button>
         <button class="control" id="gear" type="button" aria-haspopup="dialog">

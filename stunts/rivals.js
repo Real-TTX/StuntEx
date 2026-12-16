@@ -14,16 +14,22 @@
       style: 'Schnell am Kurvenausgang', topSpeed: 35.5, lateral: 7.65, deceleration: 6.05, throttle: .58, reaction: .23 },
   ];
   const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
-  const step = 1 / 60;
+  const step = 1 / 240;
 
-  function racingLine(path, driver) {
+  function racingLine(track, driver) {
+    const path = track.path;
     const line = path.map(([x, y, z], i) => {
       const next = path[(i + 1) % path.length];
-      const length = Math.hypot(next[0] - x, next[2] - z);
+      const guided = track.stunts?.some(s => i >= s.startIndex && i < s.endIndex);
+      const length = Math.hypot(next[0] - x, guided ? next[1] - y : 0, next[2] - z);
       return { x, y, z, length, dx: (next[0] - x) / length, dz: (next[2] - z) / length };
     });
     for (let i = 0; i < line.length; i++) {
       const a = line[(i + line.length - 1) % line.length], b = line[i], c = line[(i + 1) % line.length];
+      if (track.stunts?.some(s => i >= s.startIndex && i <= s.endIndex)) {
+        b.speed = driver.topSpeed;
+        continue;
+      }
       const curvature = Math.hypot(b.dx - a.dx, b.dz - a.dz) / ((a.length + b.length) * .5);
       const vertical = Math.abs((c.y - b.y) / b.length - (b.y - a.y) / a.length);
       const speed = Math.sqrt(driver.lateral / Math.max(curvature, .0001));
@@ -42,7 +48,7 @@
   class Rival {
     constructor(track, driver, carData, collision) {
       this.driver = driver;
-      this.line = racingLine(track.path, driver);
+      this.line = racingLine(track, driver);
       this.checkpoints = track.checkpoints;
       this.collision = collision;
       this.car = new root.StuntsPhysics.Car(carData.spec, collision);
@@ -67,7 +73,9 @@
       this.safe = { pos: [x, (road?.p[1] ?? start.y) + .18, z], yaw: Math.atan2(-start.dx, -start.dz) };
       this.car.reset(this.safe.pos, this.safe.yaw);
       // Settle the suspension while parked, before the first countdown frame.
-      for (let i = 0; i < 120; i++) this.car.step(step / 4, { brake: 1, throttle: 0, steer: 0 });
+      for (let i = 0; i < 120; i++) this.car.step(step, { brake: 1, throttle: 0, steer: 0 });
+      this.tick = 0;
+      this.control = null;
       this.index = 0;
       this.lane = side;
       this.nextCheckpoint = 0;
@@ -81,6 +89,10 @@
     // Advance the active segment only as the vehicle reaches its end. At the
     // finish, wrap the steering target but not the scored lap distance.
     locate() {
+      if (this.car.stunt) {
+        this.index = this.car.stunt.index;
+        return this.line[this.index];
+      }
       const [x, , z] = this.car.pos;
       while (this.index < this.line.length - 1) {
         const p = this.line[this.index];
@@ -91,7 +103,21 @@
     }
 
     input(player) {
+      if (this.finishTime !== null) return { steer: 0, throttle: 0, brake: .65 };
       const car = this.car, p = this.locate();
+      const relative = V.sub(player.pos, car.pos);
+      const gap = V.len(relative);
+      const right = car.local([1, 0, 0]), ahead = V.dot(relative, car.local([0, 0, -1]));
+      // Start passing early enough to clear even a stationary car. Height is
+      // part of the gap so that the two decks of a crossing are independent.
+      const nearby = gap < (ahead > 0 ? Math.max(13, car.speed * .82) : 13)
+        && Math.abs(V.dot(relative, car.local([0, 1, 0]))) < 2.5;
+      if (car.stunt) {
+        const guide = car.stunt;
+        const offset = nearby ? (guide.offset + V.dot(relative, right) > 0 ? -2.4 : 2.4) : 0;
+        const steer = clamp((offset - guide.offset) * .14 - guide.lateral * .08, -.28, .28);
+        return { steer, throttle: this.driver.throttle, brake: 0 };
+      }
       const distance = clamp((car.pos[0] - p.x) * p.dx + (car.pos[2] - p.z) * p.dz, 0, p.length);
       const lookAhead = 4 + Math.max(0, car.speed) * .36;
       let target = p, index = this.index, along = distance + lookAhead;
@@ -102,7 +128,6 @@
       }
       // Choose a passing side when close to the other car. Hold the lane until
       // clear instead of oscillating when the player crosses the centre line.
-      const nearby = Math.hypot(player.pos[0] - car.pos[0], player.pos[2] - car.pos[2]) < 13;
       let lane = 0;
       if (nearby) {
         const side = (player.pos[2] - p.z) * p.dx - (player.pos[0] - p.x) * p.dz;
@@ -114,7 +139,10 @@
         target.z + target.dz * along + target.dx * this.lane];
       const delta = V.sub(aim, car.pos);
       const turn = Math.atan2(V.dot(delta, car.local([1, 0, 0])), V.dot(delta, car.local([0, 0, -1])));
-      const desired = this.finishTime === null ? p.speed : 0;
+      let desired = p.speed;
+      if (nearby && ahead > 0 && ahead < 6 && Math.abs(V.dot(relative, right)) < 1.9 && player.vel) {
+        desired = Math.min(desired, Math.max(3, V.dot(player.vel, car.local([0, 0, -1]))));
+      }
       const difference = desired - car.speed;
       return {
         steer: clamp(turn * 2.35, -1, 1),
@@ -126,32 +154,37 @@
     finish() { this.finishTime = this.time; }
 
     advanceTo(time, player) {
-      // Fixed AI ticks keep the line and pace independent of the display rate.
-      while (this.time + step <= time + 1e-8) {
-        if (this.finishTime !== null && (this.car.speed < .35 || this.time - this.finishTime > 4)) return;
-        this.time += step;
-        if (this.time < this.driver.reaction) continue;
-        const input = this.input(player);
-        this.braking = input.brake > .08;
-        const before = this.car.pos;
-        for (let i = 0; i < 4; i++) this.car.step(step / 4, input);
-        if (this.finishTime !== null) continue;
-        const checkpoint = this.nextCheckpoint;
-        // The player and rival use identical gate widths, direction and recovery locations.
-        root.StuntsGame.Game.prototype.checkGate.call(this, before, this.car.pos);
-        if (this.nextCheckpoint !== checkpoint) this.lastGateAt = this.time;
-        if (this.car.crashed || this.time - this.lastGateAt > 12 || this.car.local([0, 1, 0])[1] < .15) {
-          this.car.reset(this.safe.pos, this.safe.yaw);
-          this.nextCheckpoint = this.safe.nextCheckpoint || 0;
-          this.index = this.nextCheckpoint ? this.line.findIndex(p => {
-            const gate = this.checkpoints[this.nextCheckpoint - 1];
-            return p.x === gate.x && p.z === gate.z;
-          }) : 0;
-          if (this.index < 0) this.index = 0;
-          this.lastGateAt = this.time;
-          this.recoveries++;
-        }
+      while (this.time + step <= time + 1e-8) this.advanceStep(step, player);
+    }
+
+    advanceStep(dt, player) {
+      // Both cars and contacts run at 240 Hz. Steering decisions remain at 60 Hz.
+      this.time += dt;
+      if (this.time < this.driver.reaction) return null;
+      if (this.tick++ % 4 === 0) this.control = this.input(player);
+      this.braking = this.control.brake > .08;
+      const before = this.car.pos;
+      this.car.step(dt, this.control);
+      const hit = player.vel ? root.StuntExContacts.resolve(player, this.car) : null;
+      if (this.finishTime !== null) return hit;
+      const checkpoint = this.nextCheckpoint;
+      // Share the same course validation, including guided checkpoint crossings.
+      root.StuntsGame.Game.prototype.checkGate.call(this, before, this.car.pos);
+      if (this.nextCheckpoint !== checkpoint || this.car.stunt) this.lastGateAt = this.time;
+      if (!this.car.stunt && (this.car.crashed || this.time - this.lastGateAt > 12 || this.car.local([0, 1, 0])[1] < .15)) {
+        this.car.reset(this.safe.pos, this.safe.yaw);
+        if (player.vel) root.StuntExContacts.clearSpawn(this.car, player);
+        this.nextCheckpoint = this.safe.nextCheckpoint || 0;
+        this.index = this.nextCheckpoint ? this.line.findIndex(p => {
+          const gate = this.checkpoints[this.nextCheckpoint - 1];
+          return p.x === gate.x && p.z === gate.z;
+        }) : 0;
+        if (this.index < 0) this.index = 0;
+        this.lastGateAt = this.time;
+        this.recoveries++;
+        this.tick = 0;
       }
+      return hit;
     }
 
     // Compare the validated gate first, then the remaining distance to that gate.
@@ -159,7 +192,7 @@
       if (this.finishTime !== null) return false;
       if (game.nextCheckpoint !== this.nextCheckpoint) return game.nextCheckpoint > this.nextCheckpoint;
       const gate = this.checkpoints[this.nextCheckpoint];
-      const toGate = pos => Math.hypot(pos[0] - gate.x, pos[2] - gate.z);
+      const toGate = pos => Math.hypot(pos[0] - gate.x, pos[1] - gate.y, pos[2] - gate.z);
       return toGate(game.car.pos) < toGate(this.car.pos);
     }
 
@@ -188,8 +221,8 @@
       }
       this.model.position.set(...pose.pos);
       this.model.quaternion.set(...pose.q);
-      // Cars race without contact. Never let a passing car obscure the camera.
-      this.model.visible = this.model.position.distanceTo(camera.position) > 2.35;
+      // The chase camera can pass through a car drafting behind the player.
+      this.model.visible = game.view === 'cockpit' || this.model.position.distanceTo(camera.position) > 2.35;
       for (const wheel of this.model.wheels) {
         wheel.rotation.y = wheel.front ? -pose.steer : 0;
         if (wheel.spin) wheel.spin.rotation.x = -pose.spin;

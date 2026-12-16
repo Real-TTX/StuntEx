@@ -1,20 +1,40 @@
-.stuntex-cockpit {
+.stuntex-cockpit, .shift-overlay {
   --shell: #cf4626;
   --shell-shadow: #67251c;
   --shell-light: #ff9160;
   --lamp: #ffc571;
+}
+.stuntex-cockpit {
   position: absolute;
   inset: auto 0 0;
   height: min(25%, 42vw, 360px);
   pointer-events: none;
   overflow: hidden;
 }
-.stuntex-cockpit[data-model="sprint"] {
+.stuntex-cockpit[data-model="sprint"], .shift-overlay[data-model="sprint"] {
   --shell: #26877f;
   --shell-shadow: #15413f;
   --shell-light: #79ded1;
   --lamp: #88f2cc;
 }
+.stuntex-cockpit[data-model="formula"], .shift-overlay[data-model="formula"] {
+  --shell: #1756bf;
+  --shell-light: #ffd447;
+}
+.dashboard { position: relative; }
+.shift-overlay {
+  position: absolute;
+  pointer-events: none;
+  inset: auto 0 calc(100% + 5px) auto;
+  width: min(100%, 38vh);
+  font-family: Barlow, "Segoe UI", Arial, sans-serif;
+  opacity: 0;
+  transform: translateY(8%);
+  transition: opacity .16s ease, transform .16s ease;
+  filter: drop-shadow(0 3px 4px #070d1866);
+}
+.shift-overlay[data-model="formula"] { width: min(120%, 46vh); }
+.shift-overlay.changing { opacity: 1; transform: none; transition-duration: .06s; }
 .stuntex-cockpit[data-model="formula"] { height: min(27%, 39vw, 330px); }
 .cockpit-view:has([data-model="formula"])::before,
 .cockpit-view:has([data-model="formula"])::after,

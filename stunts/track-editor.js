@@ -3,12 +3,23 @@
   const api = window.StuntExCustomTrack, byId = id => document.getElementById(id);
   const canvas = byId('plan'), ctx = canvas.getContext('2d');
   const nameInput = byId('track-name'), library = byId('library'), status = byId('status');
+  const pieces = Array.from(byId('stunt').querySelectorAll('button'));
+  const symbols = new Map();
+  for (const button of pieces) {
+    const minimum = api.minimum[button.value];
+    if (minimum) button.querySelector('small').textContent = 'ab ' + minimum + ' m';
+    const color = getComputedStyle(button).getPropertyValue('--piece');
+    const path = new Path2D(button.querySelector('path').getAttribute('d'));
+    symbols.set(button.value, { color, path });
+  }
+  const pieceOf = p => p.stunt || (p.ramp ? 'ramp' : '');
   const initial = api.library();
   const selection = new URLSearchParams(location.search);
   const course = selection.get('course') ?? initial.selected;
   let track = initial.tracks.find(t => t.key === course) || api.template();
   let key = track.key || null, point = 0, adding = false, dirty = false, drag = null;
-  let samples, error;
+  let samples, sections, error;
+  const badges = [];
 
   function draw() {
     const bounds = canvas.getBoundingClientRect();
@@ -27,13 +38,21 @@
       ctx.closePath();
     }
     trace(track.points); ctx.strokeStyle = '#849294'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 5]); ctx.stroke(); ctx.setLineDash([]);
-    trace(samples); ctx.lineJoin = 'round'; ctx.strokeStyle = error ? '#e58a70' : '#a9b5b3'; ctx.lineWidth = 16; ctx.stroke();
+    ctx.lineJoin = 'round';
+    const selected = sections[point];
+    if (selected.length > 1) {
+      ctx.beginPath();
+      selected.forEach((p,i) => i ? ctx.lineTo(p.x,p.z) : ctx.moveTo(p.x,p.z));
+      ctx.lineWidth = 22; ctx.strokeStyle = '#ffce75'; ctx.stroke();
+    }
+    trace(samples); ctx.strokeStyle = error ? '#e58a70' : '#a9b5b3'; ctx.lineWidth = 16; ctx.stroke();
     ctx.strokeStyle = '#4d5a63'; ctx.lineWidth = 12.5; ctx.stroke();
     ctx.strokeStyle = '#d7ceb1'; ctx.lineWidth = 1.2; ctx.setLineDash([7, 9]); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle = '#ffae69'; ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.2;
     for (let i = 0; i < samples.length; i++) {
       const a = samples[i], b = samples[(i + 1) % samples.length];
       if (a.h > .15 && i % 2 === 0) {
+        ctx.strokeStyle = symbols.get(pieceOf(track.points[a.segment])).color;
         const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
         ctx.beginPath(); ctx.moveTo(a.x + dz / len * 5, a.z - dx / len * 5); ctx.lineTo(a.x - dz / len * 5, a.z + dx / len * 5); ctx.stroke();
       }
@@ -45,6 +64,23 @@
     }
     ctx.fillStyle = '#ffda80'; ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(9, -4); ctx.lineTo(9, 4); ctx.closePath(); ctx.fill(); ctx.restore();
     const r = Math.max(6, Math.min(12, api.width / bounds.width * 6));
+    // The projected road doubles back in a loop. A symbol identifies its
+    // actual shape and stays selectable even when the centreline overlaps.
+    badges.length = 0;
+    sections.forEach((list, i) => {
+      const piece = pieceOf(track.points[i]);
+      if (!piece || !list.length) return;
+      const { color, path } = symbols.get(piece);
+      const mid = list[Math.floor(list.length / 2)];
+      const size = Math.min(1.3, Math.max(.69, api.width / bounds.width * .76), api.span(track,i) / 52);
+      if (size < .35) return;
+      badges.push({ x: mid.x, z: mid.z, size, i });
+      ctx.save(); ctx.translate(mid.x, mid.z); ctx.scale(size,size);
+      ctx.fillStyle = '#10212c'; ctx.strokeStyle = color; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-26,-15,52,30,7); ctx.fill(); ctx.stroke();
+      ctx.translate(-26,-12); ctx.lineCap = 'round'; ctx.lineWidth = 3; ctx.stroke(path);
+      ctx.restore();
+    });
     track.points.forEach((p, i) => {
       const active = point === i;
       ctx.beginPath(); ctx.arc(p.x, p.z, r + (active ? 2 : 0), 0, 2 * Math.PI);
@@ -58,6 +94,8 @@
   }
   function update() {
     samples = api.sample(track);
+    sections = track.points.map(() => []);
+    for (const p of samples) if (!p.curve) sections[p.segment].push(p);
     error = api.issue(track);
     let length = 0;
     samples.forEach((p, i) => {
@@ -67,15 +105,29 @@
     byId('length').textContent = (length / 1000).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' km';
     byId('plan-name').textContent = track.name.trim() || 'Unbenannte Strecke';
     byId('point').textContent = 'Punkt ' + (point + 1) + ' / ' + track.points.length;
-    byId('ramp').checked = track.points[point].ramp;
+    const current = pieceOf(track.points[point]);
+    const available = Math.max(0, Math.floor(api.span(track,point)));
+    const minimum = api.minimum[current] || 0;
+    for (const button of pieces) {
+      button.setAttribute('aria-pressed',String(current === button.value));
+      const missing = api.minimum[button.value] - available;
+      button.classList.toggle('short', missing > 0);
+      button.title = missing > 0 ? 'Hier fehlen ' + missing + ' m.' : '';
+    }
+    byId('segment').textContent = 'Abschnitt ' + (point+1) + ' → ' + ((point+1)%track.points.length+1);
+    const spare = available - minimum;
+    byId('space').textContent = available + ' m nutzbar' + (!minimum ? '' :
+      spare < 0 ? ' · ' + (-spare) + ' m fehlen' : ' · ' + spare + ' m frei');
+    byId('space').classList.toggle('short',spare < 0);
     byId('add').setAttribute('aria-pressed', String(adding));
     byId('remove').disabled = track.points.length <= 3;
     byId('add').disabled = track.points.length >= api.maxPoints;
     byId('start').disabled = point === 0;
     byId('test').disabled = byId('save').disabled = !!error || !track.name.trim();
+    byId('hint').classList.toggle('error',!!error);
     byId('hint').textContent = error || (adding
       ? 'Klicke neben einen Abschnitt, um einen Punkt einzufügen. Enter teilt den gewählten Abschnitt.'
-      : 'Ziehe einen Punkt oder verschiebe ihn mit den Pfeiltasten im Plan.');
+      : 'Wähle einen Abschnitt auf der Fahrbahn oder ziehe einen Punkt, um die Strecke zu ändern.');
     canvas.classList.toggle('add', adding);
     draw();
   }
@@ -136,7 +188,18 @@
     }
     let nearest = 0;
     track.points.forEach((node, i) => { if (distance(p, node) < distance(p, track.points[nearest])) nearest = i; });
-    if (distance(p, track.points[nearest]) > Math.max(12, 17 * api.width / canvas.clientWidth)) return;
+    const hit = Math.max(12, 17 * api.width / canvas.clientWidth);
+    const badge = badges.find(b => Math.abs(p.x-b.x) <= b.size*26 && Math.abs(p.z-b.z) <= b.size*15);
+    if (badge && distance(p, track.points[nearest]) > 12) { choose(badge.i); return; }
+    if (distance(p, track.points[nearest]) > hit) {
+      let near = hit, section = null;
+      for (const sample of samples) {
+        const d = distance(p, sample);
+        if (d < near) { near = d; section = sample.segment; }
+      }
+      if (section !== null) choose(section);
+      return;
+    }
     choose(nearest);
     drag = { id: event.pointerId, dx: track.points[point].x - p.x, dz: track.points[point].z - p.z };
     canvas.setPointerCapture(event.pointerId);
@@ -173,10 +236,11 @@
     if (picked && changeTrack(picked, picked.key) && save()) status.textContent = 'Strecke geladen.';
     else options();
   });
-  byId('new').addEventListener('click', () => {
-    const next = api.template(); next.name = 'Neue Strecke';
+  function draft(next) {
     if (changeTrack(next, null)) { dirty = true; status.textContent = 'Neuer Entwurf'; nameInput.focus(); nameInput.select(); }
-  });
+  }
+  byId('new').addEventListener('click', () => draft({ ...api.template(), name: 'Neue Strecke' }));
+  byId('stunt-template').addEventListener('click', () => draft(api.stuntTemplate()));
   byId('save').addEventListener('click', save);
   byId('test').addEventListener('click', () => {
     if (!save()) return;
@@ -193,7 +257,15 @@
   byId('next').addEventListener('click', () => choose(point + 1));
   byId('add').addEventListener('click', () => { adding = !adding; update(); canvas.focus({ preventScroll: true }); });
   byId('remove').addEventListener('click', remove);
-  byId('ramp').addEventListener('change', event => { track.points[point].ramp = event.target.checked; changed(); });
+  for (const button of pieces) button.addEventListener('click', () => {
+    const node = track.points[point], value = button.value;
+    if (pieceOf(node) === value) return;
+    node.ramp = value === 'ramp';
+    if (value && !node.ramp) node.stunt = value;
+    else delete node.stunt;
+    adding = false;
+    changed();
+  });
   byId('start').addEventListener('click', () => {
     track.points = track.points.slice(point).concat(track.points.slice(0, point)); point = 0; changed();
   });

@@ -7,6 +7,9 @@
   <title>Streckeneditor · StuntEx</title>
   <link rel="icon" href="portal/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="track-editor.css">
+  <script defer src="math.js"></script>
+  <script defer src="physics.js"></script>
+  <script defer src="stunt-course.js"></script>
   <script defer src="track-editor-data.js"></script>
   <script defer src="track-editor.js"></script>
 </head>
@@ -22,7 +25,32 @@
         <div class="plan-bar"><h2 id="plan-name">Höhenring</h2><span id="length"></span></div>
         <canvas id="plan" tabindex="0" aria-label="Streckenplan. Mit Tab zu den Punktwerkzeugen wechseln oder den gewählten Punkt mit den Pfeiltasten verschieben."></canvas>
         <p id="hint">Ziehe einen Punkt, um die Strecke zu verändern.</p>
-        <div class="legend"><span><i class="start"></i> Start / Ziel</span><span><i class="ramp"></i> Rampe</span></div>
+        <div class="legend"><span><i class="start"></i> Start / Ziel</span><span><i class="active"></i> Gewählter Abschnitt</span></div>
+        <section class="pieces" aria-labelledby="segment">
+          <div class="measure"><h2 id="segment">Abschnitt 1 → 2</h2><span id="space" role="status"></span></div>
+          <div id="stunt" role="group" aria-labelledby="segment" aria-describedby="space">
+            <button type="button" value="" aria-pressed="false">
+              <svg viewBox="0 0 52 24" aria-hidden="true"><path d="M3 19H49"/></svg>
+              Gerade
+            </button>
+            <button type="button" value="ramp" aria-pressed="false">
+              <svg viewBox="0 0 52 24" aria-hidden="true"><path d="M3 19H10C18 19 18 7 26 7S34 19 42 19H49"/></svg>
+              Rampe
+            </button>
+            <button type="button" value="loop" aria-pressed="false">
+              <svg viewBox="0 0 52 24" aria-hidden="true"><path d="M3 19H27A8 8 0 1 0 25 19H49"/></svg>
+              Looping <small></small>
+            </button>
+            <button type="button" value="roll" aria-pressed="false">
+              <svg viewBox="0 0 52 24" aria-hidden="true"><path d="M3 15H10C23 15 20 4 25 4C30 4 31 20 26 20S21 4 28 4S33 15 42 15H49"/></svg>
+              Schraube <small></small>
+            </button>
+            <button type="button" value="jump" aria-pressed="false">
+              <svg viewBox="0 0 52 24" aria-hidden="true"><path d="M3 19H9L19 10M33 10L43 19H49"/><path stroke-dasharray="2 4" d="M19 10Q26 4 33 10"/></svg>
+              Sprung <small></small>
+            </button>
+          </div>
+        </section>
       </section>
       <aside>
         <section>
@@ -30,6 +58,7 @@
           <label for="track-name">Name</label>
           <input id="track-name" maxlength="50" autocomplete="off">
           <div class="pair"><button type="button" id="save">Speichern</button><button type="button" id="new">Neue Strecke</button></div>
+          <button type="button" id="stunt-template">Stuntvorlage</button>
           <label for="library">Gespeicherte Strecken</label>
           <select id="library"><option value="">Strecke laden …</option></select>
         </section>
@@ -41,7 +70,6 @@
             <button type="button" id="next" aria-label="Nächster Punkt">›</button>
           </div>
           <div class="pair"><button type="button" id="add" aria-pressed="false">+ Einfügen</button><button type="button" id="remove">Entfernen</button></div>
-          <label class="ramp-toggle"><input type="checkbox" id="ramp"> Rampe im nächsten Abschnitt</label>
           <button type="button" id="start" class="start-button">Als Start / Ziel setzen</button>
         </section>
         <p class="feedback" id="status" role="status" aria-live="polite"></p>

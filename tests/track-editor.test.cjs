@@ -1,8 +1,36 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+require('../stunts/math.js');
 require('../stunts/physics.js');
+require('../stunts/stunt-course.js');
+require('../stunts/free-track.js');
 require('../stunts/track-editor-data.js');
 const editor = globalThis.StuntExCustomTrack;
+
+test('editor measures the usable straight between corners and identifies each stunt layout', () => {
+  const design = editor.stuntTemplate();
+  const full = editor.build(design);
+  assert.deepEqual(full.stunts.map(s => s.kind), ['loop', 'roll']);
+  assert.equal(full.layout.jumps.length, 2);
+  for (const section of full.stunts) {
+    assert.ok(section.frames.some(f => f.up[1] < -.999));
+    assert.ok(full.checkpoints.some(g => g.section === section));
+    for (const [i, frame] of section.frames.entries()) {
+      const p = full.path[section.startIndex + i];
+      assert.ok(p.every((v, j) => Math.abs(v - frame.centre[j]) < 1e-6));
+    }
+  }
+  design.points[1].stunt = 'roll';
+  assert.ok(editor.span(design, 1) < editor.minimum.roll);
+  assert.throws(() => editor.build(design), /Schraube.*370/);
+  design.points[1].stunt = 'loop';
+  assert.notEqual(editor.build(design).id, full.id);
+  design.points.forEach(p => { if (p.stunt !== 'jump') delete p.stunt; });
+  const jumpOnly = editor.build(design);
+  assert.equal(jumpOnly.layout.jumps.length, 1);
+  assert.ok(jumpOnly.path.some(p => p[1] >= 3.59));
+  assert.equal(jumpOnly.stunts.length, 0);
+});
 
 test('named courses round-trip independently; geometry and ramp edits change their best-time IDs', () => {
   const entries = new Map();
