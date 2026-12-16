@@ -42,7 +42,28 @@
       const b = line[i], c = line[i + 1];
       b.speed = Math.min(b.speed, Math.sqrt(c.speed ** 2 + 2 * driver.deceleration * b.length));
     }
+    // Take a real run-up. Even a cautious driver has to exceed their usual
+    // cruising speed here. Only commit once aligned with the entry straight.
+    for (const section of track.stunts || []) {
+      const start = line[section.startIndex];
+      let approach = 0;
+      for (let i = section.startIndex; i >= 0 && approach < 155; i--) {
+        const p = line[i];
+        if (p.dx * start.dx + p.dz * start.dz < .97) break;
+        approach += p.length;
+        p.runUp = true;
+        // 32 m/s gives the 19 m loop a margin above sqrt(5*g*r).
+        p.speed = Math.max(p.speed, 32);
+      }
+    }
     return line;
+  }
+
+  function controls(steer, difference, throttleLimit) {
+    return {
+      steer, throttle: clamp(difference * .8, 0, throttleLimit),
+      brake: clamp(-difference * .42, 0, .86),
+    };
   }
 
   class Rival {
@@ -104,6 +125,7 @@
 
     input(player) {
       if (this.finishTime !== null) return { steer: 0, throttle: 0, brake: .65 };
+      if (this.car.stuntFall) return { steer: 0, throttle: 0, brake: 0 };
       const car = this.car, p = this.locate();
       const relative = V.sub(player.pos, car.pos);
       const gap = V.len(relative);
@@ -113,10 +135,17 @@
       const nearby = gap < (ahead > 0 ? Math.max(13, car.speed * .82) : 13)
         && Math.abs(V.dot(relative, car.local([0, 1, 0]))) < 2.5;
       if (car.stunt) {
-        const guide = car.stunt;
-        const offset = nearby ? (guide.offset + V.dot(relative, right) > 0 ? -2.4 : 2.4) : 0;
-        const steer = clamp((offset - guide.offset) * .14 - guide.lateral * .08, -.28, .28);
-        return { steer, throttle: this.driver.throttle, brake: 0 };
+        const { section, distance, speed, offset, lateral } = car.stunt;
+        const lane = nearby ? (offset + V.dot(relative, right) > 0 ? -2.4 : 2.4) : 0;
+        const steer = clamp((lane - offset) * .14 - lateral * .08, -.28, .28);
+        // Keep driving through the inversion. Begin braking only once upright
+        // on the way out, using the next bend's planned approach speed.
+        if (distance < section.length * .5 || car.local([0, 1, 0])[1] < .6) {
+          return { steer, throttle: 1, brake: 0 };
+        }
+        const exit = this.line[section.endIndex].speed;
+        const desired = Math.sqrt(exit ** 2 + 2 * this.driver.deceleration * Math.max(0, section.length - distance));
+        return controls(steer, desired - speed, this.driver.throttle);
       }
       const distance = clamp((car.pos[0] - p.x) * p.dx + (car.pos[2] - p.z) * p.dz, 0, p.length);
       const lookAhead = 4 + Math.max(0, car.speed) * .36;
@@ -143,12 +172,7 @@
       if (nearby && ahead > 0 && ahead < 6 && Math.abs(V.dot(relative, right)) < 1.9 && player.vel) {
         desired = Math.min(desired, Math.max(3, V.dot(player.vel, car.local([0, 0, -1]))));
       }
-      const difference = desired - car.speed;
-      return {
-        steer: clamp(turn * 2.35, -1, 1),
-        throttle: clamp(difference * .8, 0, this.driver.throttle),
-        brake: clamp(-difference * .42, 0, .86),
-      };
+      return controls(clamp(turn * 2.35, -1, 1), desired - car.speed, p.runUp ? 1 : this.driver.throttle);
     }
 
     finish() { this.finishTime = this.time; }
@@ -166,7 +190,7 @@
       const before = this.car.pos;
       this.car.step(dt, this.control);
       const hit = player.vel ? root.StuntExContacts.resolve(player, this.car) : null;
-      if (this.finishTime !== null) return hit;
+      if (this.finishTime !== null || (this.car.stuntFall && !this.car.crashed)) return hit;
       const checkpoint = this.nextCheckpoint;
       // Share the same course validation, including guided checkpoint crossings.
       root.StuntsGame.Game.prototype.checkGate.call(this, before, this.car.pos);
@@ -206,7 +230,8 @@
 
     snapshot() {
       const car = this.car;
-      return { pos: car.pos.slice(), q: car.q.slice(), spin: car.wheels[0].spin, steer: car.steer, braking: this.braking };
+      return { pos: car.pos.slice(), q: car.q.slice(), spin: car.wheels[0].spin, steer: car.steer,
+        braking: this.braking, recoveries: this.recoveries };
     }
 
     present(game, camera) {
@@ -215,7 +240,10 @@
         const { i, t } = game.replay;
         const first = game.rec[i], second = game.rec[i + 1] ?? first;
         const a = first.rival, b = second.rival;
-        const k = second.t === first.t ? 0 : clamp((t - first.t) / (second.t - first.t), 0, 1);
+        // A recovery is a cut. Never interpolate from an impact across the
+        // entire track to the start of the next run-up.
+        const k = a.recoveries !== b.recoveries ? Number(t >= second.t)
+          : second.t === first.t ? 0 : clamp((t - first.t) / (second.t - first.t), 0, 1);
         pose = { pos: V.lerp(a.pos, b.pos, k), q: Q.slerp(a.q, b.q, k),
           spin: a.spin + (b.spin - a.spin) * k, steer: a.steer, braking: a.braking };
       }

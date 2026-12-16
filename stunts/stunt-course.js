@@ -3,6 +3,7 @@
 (function (root) {
   const { V, Q } = root;
   const lead = 18, radius = 19, shift = 22, twistLength = 142;
+  const rollRadius = 6.5, riseBlend = 2;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const ease = t => t * t * (3 - 2 * t);
   const rampHeight = d => d < 12 ? .00625*d*d : d < 30 ? .9+.15*(d-12) :
@@ -40,7 +41,7 @@
     }
   }
 
-  // The mesh, guidance, gates and replay cameras use the same ribbon, sampled
+  // The mesh, tyre contact, gates and replay cameras use the same ribbon, sampled
   // by arc length. Offset the loop exit to keep both roads clear of each other.
   function append(kind, points, x, z, height, heading) {
     const loop = kind === 'loop';
@@ -48,13 +49,13 @@
     const direction = [Math.sin(heading), 0, -Math.cos(heading)];
     const horizontal = [Math.cos(heading), 0, Math.sin(heading)];
     const span = loop ? 0 : twistLength;
-    function frame(along, rise, side, pitch, roll, drift) {
+    function frame(along, rise, side, pitch, roll, drift, climb = 0) {
       const centre = V.madd(V.madd([x, height + rise, -z], direction, along), horizontal, side);
       const q = Q.mul(Q.axisAngle([0,1,0], -heading),
         Q.mul(Q.axisAngle([1,0,0],pitch), Q.axisAngle([0,0,-1],roll)));
-      const up = Q.rotate(q,[0,1,0]);
-      const forward = V.norm(V.madd(Q.rotate(q,[0,0,-1]), horizontal, drift));
-      const right = V.norm(V.cross(forward,up));
+      const forward = V.norm(V.madd(V.madd(Q.rotate(q,[0,0,-1]), horizontal, drift), [0,1,0], climb));
+      const right = V.norm(V.cross(forward, Q.rotate(q,[0,1,0])));
+      const up = V.cross(right, forward);
       const prev = frames.at(-1);
       const distance = prev ? prev.distance + V.len(V.sub(centre,prev.centre)) : 0;
       frames.push({ centre, right, forward, up, distance,
@@ -69,11 +70,16 @@
           a,0,6*t*(1-t)*shift/(2*Math.PI*radius));
       } else {
         const a = 2*Math.PI*ease(t);
-        // The middle of the deck winds around an axis three metres overhead.
-        frame(lead+span*t,3*(1-Math.cos(a)),-3*Math.sin(a),0,a,0);
+        // Blend two metres of the rise into a longer sinusoid. This
+        // rounds the approach and avoids a sharp crest on the outer lane.
+        const b = 2*Math.PI*t, db = 2*Math.PI / span, da = 6*t*(1-t)*db;
+        const h = rollRadius * (1-Math.cos(a)) + riseBlend * (Math.cos(a) - Math.cos(b));
+        const climb = rollRadius * da * Math.sin(a) + riseBlend * (db * Math.sin(b) - da * Math.sin(a));
+        frame(lead+span*t, h, -rollRadius*Math.sin(a), 0, a, -rollRadius*da*Math.cos(a), climb);
       }
     }
     for (let d=2; d<=lead; d+=2) frame(lead+span+d,0,loop?shift:0,0,0,0);
+    prepareSurface(frames);
     const last = frames.at(-1);
     const section = { kind, frames, startIndex, endIndex: startIndex+frames.length-1, length: last.distance };
     for (const f of frames.slice(0,-1)) {
@@ -97,58 +103,119 @@
     return null;
   }
 
-  // Inside a stunt guide the chassis along the local deck normal. Keep actual
-  // tyre drive, drag, gravity, steering and impact velocities in the tangent plane.
+  // Differentiate the actual ribbon with respect to centreline arc length.
+  // At lateral coordinate u, X(s,u) = centre(s) + u * right(s).
+  // Its tangent, surface normal and curvature all change across a twist.
+  function prepareSurface(frames) {
+    for (let i = 0; i < frames.length; ++i) {
+      const f = frames[i], a = frames[i-1], b = frames[i+1];
+      f.bend = f.turn = f.twist = [0,0,0];
+      if (!a || !b || f.distance < lead || frames.at(-1).distance - f.distance < lead - 1e-6) continue;
+      const before = f.distance - a.distance, after = b.distance - f.distance;
+      const span = before + after;
+      f.bend = V.scale(V.sub(b.forward, a.forward), 1 / span);
+      f.turn = V.scale(V.sub(b.right, a.right), 1 / span);
+      const left = V.scale(V.sub(f.right, a.right), 1 / before);
+      const right = V.scale(V.sub(b.right, f.right), 1 / after);
+      f.twist = V.scale(V.sub(right, left), 2 / span);
+    }
+  }
+
+  function surface(state) {
+    const { section, distance, offset } = state;
+    const { frames, startIndex } = section;
+    let i = state.index - startIndex;
+    while (i < frames.length - 2 && frames[i+1].distance < distance) i++;
+    while (i > 0 && frames[i].distance > distance) i--;
+    state.index = i + startIndex;
+    const a = frames[i], b = frames[i+1];
+    const t = clamp((distance - a.distance) / (b.distance - a.distance), 0, 1);
+    const mix = key => V.lerp(a[key], b[key], t);
+    const right = V.norm(mix('right')), turn = mix('turn');
+    const ds = V.madd(mix('forward'), turn, offset);
+    const scale = V.len(ds), forward = V.scale(ds, 1 / scale);
+    const up = V.norm(V.cross(right, forward));
+    const rate = state.speed / scale;
+    // Curvature acceleration along the current line, including motion
+    // across the rotating road. Its normal component sets the tyre load.
+    const dss = V.madd(mix('bend'), mix('twist'), offset);
+    const curve = V.madd(V.scale(dss, rate * rate), turn, 2 * rate * state.lateral);
+    return { centre: mix('centre'), forward, right, up, scale, curve };
+  }
+
+  function detach(car) {
+    const { section, distance } = car.stunt;
+    car.stuntFall = { section, distance, time: 0 };
+    car.stunt = null;
+    for (const w of car.wheels) {
+      w.load = w.comp = w.prevComp = w.slip = 0;
+      w.contact = null;
+    }
+  }
+
+  // A road can push on a tyre but it cannot pull. Project Newton's law on
+  // the local normal. On a circular crest this becomes N/m = v²/r - g
+  // plus aerodynamic downforce. Never add speed or enforce forward motion.
   function step(car, dt, inp, drive) {
     const state = car.stunt, { section } = state;
-    const { frames, length, startIndex } = section;
-    let i = state.index-startIndex;
-    const throttle = car.gear > 0 ? Math.max(0,drive) / car.mass : 0;
-    const braking = (inp.brake || inp.handbrake ? Math.max(inp.brake || 0,inp.handbrake ? .65 : 0) : 0);
-    const loss = car.drag*state.speed**2/car.mass + .18 + braking*car.brakeForce/car.mass;
-    const slope = frames[i].forward[1];
-    // Powered entry strips let even the slow starter car crest the loop.
-    // Once committed, a low-speed tow keeps a stopped car off the roof.
-    const entry = state.distance < lead && !braking && inp.throttle > 0;
-    const boost = entry && state.speed < (section.kind === 'loop' ? 30 : 21) ? 11 : 0;
-    const accel = Math.min(12,throttle)+boost-loss-9.81*slope;
-    state.speed = clamp(state.speed+dt*accel, 8, 77);
-    state.distance += dt*state.speed;
-    const steering = clamp(inp.steer || 0,-1,1);
-    state.lateral += (steering*15 - 3.6*state.lateral)*dt;
-    state.offset += dt*state.lateral;
-    if (Math.abs(state.offset) > 6.72) {
-      state.offset = Math.sign(state.offset)*6.72;
-      state.lateral = -state.lateral*.15;
-      state.speed *= 1-.36*dt;
+    const f = surface(state);
+    const v = state.speed, u = state.lateral, speed = Math.hypot(v, u);
+    const normal = V.dot(f.curve, f.up) + 9.81 * f.up[1] +
+      (car.spec.downforce ?? .6) * speed * speed / car.mass;
+    if (normal <= 0) {
+      detach(car);
+      return;
     }
-    while (i < frames.length-2 && frames[i+1].distance < state.distance) i++;
-    while (i > 0 && frames[i].distance > state.distance) i--;
-    state.index = i+startIndex;
-    const a=frames[i], b=frames[i+1];
-    const t = clamp((state.distance-a.distance)/(b.distance-a.distance),0,1);
-    const q = Q.slerp(a.q,b.q,t);
-    const right = Q.rotate(q,[1,0,0]), up = Q.rotate(q,[0,1,0]);
-    const forward = Q.rotate(q,[0,0,-1]);
-    const ride = .1 - car.mass*9.81/(4*car.k);
-    const centre = V.lerp(a.centre,b.centre,t);
-    car.pos = V.madd(V.madd(centre,right,state.offset),up,ride);
-    const relativeYaw = -Math.atan2(state.lateral,state.speed);
-    car.q = Q.slerp(state.initial, Q.mul(q,Q.axisAngle([0,1,0],relativeYaw)), clamp(state.distance/8,0,1));
+    const grip = car.tyreGrip * normal;
+    const braking = ((inp.brake || 0) * car.brakeForce + (inp.handbrake ? 12000 : 0)) / car.mass;
+    const drag = car.drag * speed / car.mass;
+    const engine = clamp(drive / car.mass, -.5 * grip, .5 * grip);
+    const driveAccel = engine - Math.sign(v) * Math.min(braking, Math.abs(v) / dt) - 24 * v / car.mass;
+    const longitudinal = clamp(driveAccel, -grip, grip);
+    const sideLimit = Math.sqrt(Math.max(0, grip * grip - longitudinal * longitudinal));
+    const sideCurve = V.dot(f.curve, f.right);
+    const sideGravity = -9.81 * f.right[1];
+    const steering = v * Math.abs(v) * Math.tan(car.steer) / car.wheelbase;
+    const slip = (inp.handbrake ? .5 : 1) * 44000 * u / car.mass;
+    const lateral = clamp(steering - slip, -sideLimit, sideLimit);
+    const tangent = -9.81 * f.forward[1] + longitudinal - drag * v;
+    // Transfer between the two tangent components as the local basis turns.
+    const turn = Math.abs(v) > 1e-6 ? sideCurve / v : 0;
+    state.speed += dt * (tangent + turn * u);
+    state.lateral += dt * (sideGravity + lateral - sideCurve - drag * u);
+    state.distance += dt * state.speed / f.scale;
+    state.offset += dt * state.lateral;
+    // The guardrails bound the paved deck. Impacts cost momentum.
+    if (Math.abs(state.offset) > 6.72) {
+      state.offset = Math.sign(state.offset) * 6.72;
+      state.lateral *= -.15;
+      state.speed *= 1 - .36 * dt;
+    }
+    const next = surface(state);
+    const load = car.mass * normal / 4;
+    const ride = .1 - Math.min(.13, load / car.k);
+    car.pos = V.madd(V.madd(next.centre, next.right, state.offset), next.up, ride);
+    const q = Q.fromAxes(next.right, next.up, V.scale(next.forward, -1));
+    const yaw = -Math.atan2(state.lateral, Math.max(Math.abs(state.speed), 1));
+    // A bounce off a rail changes velocity immediately, not chassis angle.
+    state.yaw = (state.yaw || 0) + clamp(yaw - (state.yaw || 0), -2 * dt, 2 * dt);
+    const last = car.q;
+    car.q = Q.slerp(state.initial, Q.mul(q, Q.axisAngle([0,1,0], state.yaw)), clamp(state.distance / 8, 0, 1));
+    const dq = Q.mul(car.q, Q.conj(last));
+    car.w = V.scale(dq, (dq[3] < 0 ? -2 : 2) / dt);
     car.speed = state.speed;
-    car.vel = V.madd(V.scale(forward,state.speed),right,state.lateral);
-    car.w = [0,0,0];
+    car.vel = V.madd(V.scale(next.forward, state.speed), next.right, state.lateral);
     car.airTime = 0;
     car.surface = root.StuntsPhysics.SURF_ROAD;
     for (const wheel of car.wheels) {
-      wheel.load = car.mass*9.81/4;
-      wheel.comp = wheel.prevComp = wheel.load/car.k;
-      wheel.spinRate = state.speed/car.radius;
-      wheel.spin += wheel.spinRate*dt;
-      wheel.slip = 0;
+      wheel.load = load;
+      wheel.comp = wheel.prevComp = Math.min(.13, load / car.k);
+      wheel.spinRate = state.speed / car.radius;
+      wheel.spin += wheel.spinRate * dt;
+      wheel.slip = Math.abs(driveAccel - longitudinal) > .1 ? .2 : 0;
     }
-    if (state.distance >= length) {
-      car.pos = V.madd(car.pos,forward,state.distance-length);
+    if (state.distance >= section.length || state.distance <= 0) {
+      car.pos = V.madd(car.pos, next.forward, state.distance - clamp(state.distance, 0, section.length));
       car.stunt = null;
     }
   }
@@ -226,7 +293,7 @@
         // A series of hoops outlines the twisting ribbon against the sky.
         for (const i of [9,29,49,69,89,109,129]) {
           const along = V.dot(V.sub(frames[i].centre,frames[0].centre),frames[0].forward);
-          const point = k => at(frames[0],11*Math.cos(k*Math.PI/12),3+11*Math.sin(k*Math.PI/12),along);
+          const point = k => at(frames[0],13*Math.cos(k*Math.PI/12),rollRadius+13*Math.sin(k*Math.PI/12),along);
           for(let k=0;k<24;k++) beam(point(k),point(k+1),.85,k%6===0 ? gold : orange);
           for(const k of [14,22]) {
             beam(point(k),foot(point(k)),1.02,steel);
@@ -273,10 +340,21 @@
 
   function checkpoints(points, halfWidth) {
     const gates = [];
+    // Keep recovery on the approach. Restarting at the foot of a loop
+    // would leave a stationary car no room to build up speed.
+    const runUp = new Set();
+    points.forEach((p, i) => {
+      if (p.section?.startIndex !== i) return;
+      let distance = 0;
+      for (let j = i - 1; j >= 0 && !points[j].frame && distance < 115; --j) {
+        distance += Math.hypot(points[j].x - points[j+1].x, points[j].z - points[j+1].z);
+        if (distance < 115) runUp.add(j);
+      }
+    });
     for (let i = 12; i < points.length - 6; i += 12) {
       const p = points[i];
       const gate = { x: p.x, y: p.h, z: -p.z, dx: p.dx, dz: -p.dz, halfWidth: halfWidth + 2 };
-      if (!p.frame) gates.push(gate);
+      if (!p.frame) gates.push({ ...gate, runUp: runUp.has(i) });
       else if (p.frame.distance > 3 && p.frame.distance < p.section.length - 3) {
         gates.push({ ...gate, section: p.section, distance: p.frame.distance });
       }

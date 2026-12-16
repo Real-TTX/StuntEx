@@ -80,6 +80,7 @@
     }
     reset(pos, yaw) {
       this.stunt = null;
+      this.stuntFall = null;
       this.pos = pos.slice(); this.vel = [0, 0, 0]; this.w = [0, 0, 0];
       this.q = Q.axisAngle([0, 1, 0], yaw);
       this.gear = 1; this.rpm = this.spec.idleRpm; this.shiftTimer = 0; this.steer = 0;
@@ -133,7 +134,8 @@
 
       // automatic gearbox using the car's own shift points
       const rears = this.wheels.filter(w => w.rear && w.load > 0);
-      const rearSpin = rears.length ? rears.reduce((s, w) => s + (w.spinRate || 0), 0) / rears.length : vLong / this.radius;
+      const rearSpin = rears.length ? rears.reduce((s, w) => s + (w.spinRate || 0), 0) / rears.length :
+        this.stuntFall ? this.wheels.find(w => w.rear).spinRate : vLong / this.radius;
       if (!this.manual) {
         if (inp.reverse) this.gear = -1;
         else if (this.gear === -1) this.gear = 1;
@@ -153,9 +155,14 @@
       const engineT = this.torqueAt(Math.min(this.rpm, this.spec.maxRpm)) * this.torqueScale * limiter;
       const throttle = this.shiftTimer > 0 ? 0 : inp.throttle;
       const driveF = engineT * ratio * this.finalDrive / this.radius * 0.85 * throttle * (this.gear === -1 ? -1 : 1);
+      if (this.stuntFall) return this.fall(dt, up, fwd, right);
       if (this.world.stunts?.length) {
         this.stunt ??= root.StuntExStunts.enter(this, this.world.stunts);
-        if (this.stunt) return root.StuntExStunts.step(this, dt, inp, driveF);
+        if (this.stunt) {
+          root.StuntExStunts.step(this, dt, inp, driveF);
+          if (this.stuntFall) this.fall(dt, up, fwd, right);
+          return;
+        }
       }
 
       let F = [0, -G * this.mass, 0], Tq = [0, 0, 0], grounded = 0;
@@ -246,6 +253,27 @@
 
       this.bodyCollide(dt, up, fwd, right);
     }
+    // No motor torque or tyre grip in free flight. Preserve the centre of
+    // mass trajectory as the chassis continues rotating around it.
+    fall(dt, up, fwd, right) {
+      const fall = this.stuntFall;
+      fall.time += dt;
+      this.airTime += dt;
+      const centre = V.add(this.pos, this.local(this.cog));
+      const drag = this.drag * V.len(this.vel) / this.mass;
+      this.vel = V.madd(this.vel, this.vel, -dt * drag);
+      this.vel[1] -= 9.81 * dt;
+      this.q = Q.integrate(this.q, this.w, dt);
+      const next = V.madd(centre, this.vel, dt);
+      this.pos = V.sub(next, this.local(this.cog));
+      this.speed = V.dot(this.vel, fwd);
+      for (const w of this.wheels) w.spin += w.spinRate * dt;
+      // Check the swept body and the roof/sides against the same triangles
+      // as regular driving. A fall ends on impact, never just on inversion.
+      const hit = this.world.raycast(centre, V.norm(this.vel), V.len(this.vel) * dt);
+      if (hit || next[1] < 0) return this.crash('landing');
+      this.bodyCollide(dt, up, fwd, right);
+    }
     // Suspension fully compressed: treat the wheel as a rigid contact. Remove the velocity into the
     // surface at the contact point with an impulse and push the body back out. Stable at loop speeds.
     bottomOut(hit, depth, comW) {
@@ -270,7 +298,7 @@
         if (!hit || Math.abs(V.dot(hit.n, up)) > 0.7) continue;
         const into = -V.dot(this.vel, hit.n);
         if (into > 0) {
-          if (into > 14) { this.crash('wall'); return; }
+          if (this.stuntFall || into > 14) { this.crash('wall'); return; }
           this.vel = V.madd(this.vel, hit.n, into * 1.3);
         }
         this.pos = V.madd(this.pos, hit.n, (len - hit.t) * 0.9);
@@ -280,7 +308,7 @@
       if (roof) this.crash('roof');
     }
     crash(why) { this.crashed = why; this.vel = [0, 0, 0]; this.w = [0, 0, 0]; }
-    get kmh() { return Math.abs(this.speed) * 3.6; }
+    get kmh() { return (this.stuntFall ? V.len(this.vel) : Math.abs(this.speed)) * 3.6; }
   }
 
   root.StuntsPhysics = { Car, CollisionWorld, SCALE, SURF_ROAD, SURF_DIRT, SURF_ICE, SURF_GRASS };

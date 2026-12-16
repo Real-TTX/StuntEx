@@ -51,7 +51,9 @@ for (const [id, track] of [
   game.input = () => {
     if (game.car.stunt) {
       closest = game.car.stunt.index;
-      return { steer: 0, throttle: game.car.speed < 26 ? 1 : 0, brake: 0 };
+      const { distance, section } = game.car.stunt;
+      const climbing = distance < section.length * .55;
+      return { steer: 0, throttle: climbing || game.car.speed < 26 ? 1 : 0, brake: 0 };
     }
     let best = closest;
     for (let k = 1; k <= 6; k++) {
@@ -62,7 +64,10 @@ for (const [id, track] of [
     const target = path[(closest + 3) % path.length];
     const delta = V.sub(target, game.car.pos);
     const angle = Math.atan2(V.dot(delta, game.car.local([1, 0, 0])), V.dot(delta, game.car.local([0, 0, -1])));
-    const cruise = closest < endOfRunUp ? 27 : 14;
+    // Use the last straight before an inversion for acceleration. A crawl
+    // at normal cornering speed no longer holds the tyres against the deck.
+    const runUp = track.stunts?.some(s => closest < s.startIndex && distance(path[s.startIndex]) < 135);
+    const cruise = runUp ? 31 : closest < endOfRunUp ? 27 : 14;
     return { steer: Math.max(-1, Math.min(1, angle * 2.5)), throttle: game.car.speed < cruise ? 1 : 0,
       brake: game.car.speed > cruise + 0.5 ? 0.5 : 0 };
   };
@@ -119,6 +124,72 @@ for (const [name, start] of Object.entries(StuntExTracks.hochofen.practice)) {
     assert.deepEqual(game.car.pos, grid);
     assert.equal(game.car.stunt, null);
     assert.equal(game.penalty, 0);
+  });
+}
+
+test('coasting with too little kinetic energy rolls back down the loop without an entry boost', async () => {
+  const game = await loadRace('apex', 'auto', StuntExTracks.hochofen, true);
+  const car = game.car;
+  game.keys.add('ArrowUp');
+  let entered = false, reversed = false, top = 0, previous = Infinity;
+  for (let frame = 0; frame < 20 * 60; frame++) {
+    if (car.kmh > 65) game.keys.clear();
+    game.update(1 / 60);
+    if (car.stunt) {
+      entered = true;
+      if (car.speed < 0) reversed = true;
+      if (!reversed) assert.ok(car.speed <= previous, 'no acceleration on a coasting ascent');
+      previous = car.speed;
+      top = Math.max(top, car.pos[1]);
+    } else if (entered) break;
+  }
+  assert.ok(reversed && car.speed < 0 && top > 3 && top < 19);
+  assert.equal(car.stunt, null);
+  assert.equal(car.stuntFall, null);
+  assert.equal(game.recoveredAt, -Infinity);
+});
+
+for (const kind of ['loop', 'roll']) {
+  test('braking on the ' + kind + ' unloads the tyres, preserves momentum and falls until impact', async () => {
+    const game = await loadRace('apex', 'auto', StuntExTracks.hochofen);
+    game.practiceStart = StuntExTracks.hochofen.practice[kind];
+    game.restart();
+    game.keys.add('ArrowUp');
+    let release, drop = 0, airborne = 0;
+    for (let i = 0; i < 20 * 240 && !game.penalty; i++) {
+      const car = game.car;
+      if (car.stunt?.distance > (kind === 'loop' ? 32 : 40)) {
+        game.keys.delete('ArrowUp');
+        game.keys.add('ArrowDown');
+      }
+      const before = car.vel.slice(), spin = car.w.slice();
+      game.update(1 / 240);
+      if (!car.stuntFall) continue;
+      assert.equal(car.stunt, null);
+      assert.ok(car.wheels.every(w => w.load === 0));
+      if (!release) {
+        release = car.pos.slice();
+        assert.ok(V.len(V.sub(before, car.vel)) < .1, 'release does not kick or stop the car');
+        assert.deepEqual(car.w, spin);
+        assert.ok(V.len(spin) > .1, 'chassis retains pitch or roll velocity');
+      }
+      const gravity = (car.vel[1] - before[1]) * 240;
+      assert.ok(gravity < -9 && gravity > -11, 'only gravity and aerodynamic drag act in free flight');
+      drop = Math.max(drop, release[1] - car.pos[1]);
+      airborne = car.stuntFall.time;
+    }
+    assert.ok(drop > 8 && airborne > 1);
+    assert.equal(game.penalty, 3);
+    assert.deepEqual(game.car.pos, game.startPos);
+    assert.equal(game.car.stuntFall, null);
+    const sample = game.rec.find(s => s.stuntFall?.time > .5);
+    assert.ok(sample);
+    game.hud.replay = () => {};
+    game.startReplay();
+    game.updateReplay(sample.t);
+    assert.equal(game.car.stuntFall.section.kind, kind);
+    assert.ok(Math.abs(game.car.kmh - sample.kmh) < .001);
+    assert.deepEqual(game.car.pos, sample.pos);
   });
 }
 

@@ -228,7 +228,12 @@
       }
     }
     recover(automatic) {
+      const fall = this.car.stuntFall;
       super.recover(automatic);
+      if (automatic && fall) {
+        const name = fall.section.kind === 'loop' ? 'Looping' : 'Schraube';
+        flash(name + ' · Mehr Anlauf nehmen' + (duel || practice ? '' : ' · +3 s'));
+      }
       // In a duel, losing speed and track position is the penalty.
       if (rival) {
         this.penalty = 0;

@@ -8,7 +8,7 @@ StuntEx ist ein eigenständiges 3D-Stuntrennspiel für MatGame, inspiriert von d
 
 ## Stunts üben
 
-Auf **Hochofen** geht es durch einen 38 Meter hohen Looping, über zwei Sprungschanzen und durch eine 360°-Schraube. Im Looping und in der Schraube hält eine Fahrhilfe den Wagen an der Strecke. Lenken, Gas, Bremsen und Gegnerkontakte wirken weiter. Bei den Sprüngen bestimmen Anfahrtempo und Ausrichtung die Flugbahn.
+Auf **Hochofen** geht es durch einen 38 Meter hohen Looping, über zwei Sprungschanzen und durch eine 360°-Schraube. Nimm Anlauf und fahre mittig ein. Fehlt dir unten der Schwung, kannst du zurückrollen. Weiter oben verlieren die Reifen bei zu geringer Geschwindigkeit den Kontakt. Dann fliegst du mit dem letzten Schwung und der Drehung des Wagens weiter, bis du aufschlägst. Danach startest du mit Platz für einen neuen Anlauf. Bei den Sprüngen bestimmen Anfahrtempo und Ausrichtung die Flugbahn.
 
 Wähle in der Garage **Stunts üben** und dann [Looping](https://games.matcloud.info/stuntex/fahren?mode=free&track=hochofen&stunt=loop), [Schraube](https://games.matcloud.info/stuntex/fahren?mode=free&track=hochofen&stunt=roll) oder [Sprungschanze](https://games.matcloud.info/stuntex/fahren?mode=free&track=hochofen&stunt=jump). Mit **R** oder **Pause → Wiederholen** startest du erneut vor dem gewählten Hindernis.
 

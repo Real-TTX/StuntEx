@@ -24,8 +24,8 @@
     flugfeld: 'Doppelsprung und S-Kurve',
   };
   const practice = [
-    { id: 'loop', photo: 'hochofen', description: '38 Meter hoch, einmal kopfüber.' },
-    { id: 'roll', photo: 'roll', description: 'Dreh dich auf der Hochstraße um 360°.' },
+    { id: 'loop', photo: 'hochofen', description: '38 Meter hoch. Bleib bis zum Scheitelpunkt am Gas.' },
+    { id: 'roll', photo: 'roll', description: 'Nimm die 360°-Drehung mittig und mit Schwung.' },
     { id: 'jump', photo: 'jump', description: 'Gib Gas und lande hinter der Schanze.' },
   ].map(item => ({ ...item, name: StuntExTracks.hochofen.practice[item.id].name }));
   const storageKey = 'stuntex:garage:v1';

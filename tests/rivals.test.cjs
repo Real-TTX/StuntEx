@@ -32,12 +32,18 @@ for (const track of [...Object.values(StuntExTracks), StuntExCustomTrack.build(S
     for (const driver of drivers) {
       const rival = opponent(driver);
       let maxAir = 0, braked = false;
-      const guides = new Set(), jumps = new Set();
+      const guides = new Set(), jumps = new Set(), entries = new Map(), exits = new Set();
       for (let frame = 1; frame <= 180 * 30 && rival.finishTime === null; frame++) {
         rival.advanceTo(frame / 30, player);
         maxAir = Math.max(maxAir, rival.car.airTime);
         if (rival.nextCheckpoint > 0 && rival.braking) braked = true;
-        if (rival.car.stunt && rival.car.local([0, 1, 0])[1] < -.8) guides.add(rival.car.stunt.section.kind);
+        const stunt = rival.car.stunt;
+        if (stunt) {
+          const section = stunt.section;
+          if (!entries.has(section)) entries.set(section, stunt.speed);
+          if (rival.car.local([0, 1, 0])[1] < -.8) guides.add(section.kind);
+          if (stunt.distance > section.length * .6 && rival.braking) exits.add(section);
+        }
         if (rival.car.airTime > .5 && Math.abs(rival.car.vel[0]) > 5) jumps.add(Math.sign(rival.car.vel[0]));
       }
       const finish = rival.finishTime;
@@ -46,8 +52,14 @@ for (const track of [...Object.values(StuntExTracks), StuntExCustomTrack.build(S
       assert.equal(rival.recoveries, 0);
       assert.ok(braked, driver.name + ' needs to brake for the bends');
       if (track === StuntExTracks.kupfergrat) assert.ok(maxAir > .12, driver.name + ' should clear the crest');
-      if (track === StuntExTracks.hochofen) {
+      if (track.stunts?.length) {
         assert.deepEqual(guides, new Set(['loop', 'roll']), 'complete both inversions without recovery');
+        for (const section of track.stunts) {
+          assert.ok(entries.get(section) > (section.kind === 'loop' ? 30 : 25), driver.name + ' builds entry speed before ' + section.kind);
+          assert.ok(exits.has(section), driver.name + ' brakes on the exit of ' + section.kind);
+        }
+      }
+      if (track === StuntExTracks.hochofen) {
         assert.deepEqual(jumps, new Set([-1, 1]), 'fly off the eastbound and westbound jumps');
       }
       rival.advanceTo(finish + 5, player);
@@ -57,6 +69,40 @@ for (const track of [...Object.values(StuntExTracks), StuntExCustomTrack.build(S
       slower = finish;
       t.diagnostic(driver.name + ' ' + finish.toFixed(2) + ' s');
     }
+  });
+}
+
+for (const kind of ['loop', 'roll']) {
+  test('a rival that loses grip in the ' + kind + ' falls to impact, then takes a new run-up', t => {
+    const track = StuntExTracks.hochofen;
+    const { player, opponent } = grid(track);
+    const rival = opponent(getDriver('mila'));
+    const input = rival.input.bind(rival);
+    // Request a genuine braking mistake on the first attempt. The test
+    // never changes tyre contact, position or speed directly.
+    rival.input = function (other) {
+      const state = this.car.stunt;
+      if (!this.recoveries && state?.section.kind === kind && state.distance > (kind === 'loop' ? 37 : 22)) {
+        return { steer: 0, throttle: 0, brake: 1 };
+      }
+      return input(other);
+    };
+    let fallTime = 0, secondEntry = 0;
+    for (let frame = 1; frame <= 180 * 30 && rival.finishTime === null; frame++) {
+      rival.advanceTo(frame / 30, player);
+      if (rival.car.stuntFall) {
+        assert.equal(rival.recoveries, 0, 'stay in free flight until impact');
+        fallTime = rival.car.stuntFall.time;
+      }
+      if (rival.recoveries && !secondEntry && rival.car.stunt?.section.kind === kind) {
+        secondEntry = rival.car.stunt.speed;
+      }
+    }
+    assert.ok(fallTime > .5, 'the car must visibly detach from the road');
+    assert.equal(rival.recoveries, 1);
+    assert.ok(secondEntry > (kind === 'loop' ? 30 : 25), 'checkpoint allows a fresh approach');
+    assert.ok(rival.finishTime > 0 && rival.nextCheckpoint === track.checkpoints.length);
+    t.diagnostic('fall ' + fallTime.toFixed(2) + ' s, second entry ' + secondEntry.toFixed(1) + ' m/s');
   });
 }
 
@@ -103,4 +149,9 @@ test('replays interpolate the recorded rival without changing the race or simula
   assert.deepEqual(position, V.lerp(start.pos, end.pos, .5));
   assert.equal(braking, start.braking);
   assert.deepEqual(rival.snapshot(), end);
+  const afterRecovery = { ...start, recoveries: 1 };
+  rival.present({
+    mode: 'replay', replay: { i: 0, t: 2.01 }, rec: [{ t: 2, rival: end }, { t: 2.03, rival: afterRecovery }],
+  }, {});
+  assert.deepEqual(position, end.pos, 'recovery does not interpolate a flight back to the grid');
 });

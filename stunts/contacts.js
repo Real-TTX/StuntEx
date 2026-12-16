@@ -63,15 +63,15 @@
     car.vel = V.add(car.vel, change);
     car.w = V.madd(car.w, axes[1], yaw);
     car.speed = -V.dot(car.vel, axes[2]);
-    // The guided section rebuilds the pose on each step. Carry the response
-    // into the same local track coordinates so it persists through the stunt.
-    const guide = car.stunt;
-    if (guide) {
-      const frame = guide.section.frames[guide.index - guide.section.startIndex];
-      guide.distance = Math.max(0, guide.distance + V.dot(shift, frame.forward));
-      guide.offset += V.dot(shift, frame.right);
-      guide.speed += V.dot(change, frame.forward);
-      guide.lateral += V.dot(change, frame.right);
+    // While touching the curved road, include the impulse in the next
+    // normal-load calculation. A hit can take away the speed needed to stay on.
+    const contact = car.stunt;
+    if (contact) {
+      const frame = contact.section.frames[contact.index - contact.section.startIndex];
+      contact.distance = Math.max(0, contact.distance + V.dot(shift, frame.forward));
+      contact.offset += V.dot(shift, frame.right);
+      contact.speed += V.dot(change, frame.forward);
+      contact.lateral += V.dot(change, frame.right);
     }
   }
 
