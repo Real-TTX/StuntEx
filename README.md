@@ -16,7 +16,7 @@ Wähle in der Garage **Stunts üben** und dann [Looping](https://games.matcloud.
 
 - **↑ / ↓** geben Gas und bremsen, **← / →** lenken. Auf Touchscreens gibt es Fahrknöpfe.
 - Bei **Handschaltung** schaltet **A** hoch und **Z** herunter. Auch **+ / −** funktionieren. Der Apex GT hat eine Fünfgangschaltung, der Sprint RS vier Gänge. Im offenen Vektor F6 schaltest du mit zwei Wippen durch sechs Gänge. Alternativ gibt es für alle drei Wagen eine Automatik.
-- **C** wechselt die Kamera. In beiden Außenansichten siehst du beim Gangwechsel kurz die animierte Schaltkulisse oder das Lenkrad mit Wippen. **Esc** öffnet die Pause. **R** setzt den Wagen zurück auf den Kurs. Nach einem Überschlag oder weitem Verlassen der Strecke geht die Runde am letzten sicheren Kontrollpunkt weiter.
+- **C** wechselt die Kamera. Mit **1** kommst du direkt ins Cockpit. **2**, **3** und **4** schalten auf Verfolgung, Streckenkamera und Rundblick. Beim Gangwechsel blenden alle drei Außenansichten die animierte Schaltkulisse oder das Lenkrad mit Wippen ein. **Esc** öffnet die Pause. **R** setzt den Wagen zurück auf den Kurs. Nach einem Überschlag oder weitem Verlassen der Strecke geht die Runde am letzten sicheren Kontrollpunkt weiter.
 - Die Bestzeit bleibt pro Fahrzeug und Streckenlayout im Browser gespeichert.
 
 ## Eigene Strecken
