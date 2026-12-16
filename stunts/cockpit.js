@@ -6,6 +6,30 @@
   let instanceCount = 0;
 
   const gradients = `
+    <linearGradient id="cp-trim" x1="0" x2="0" y2="1">
+      <stop stop-color="#fff5d0"/><stop offset=".07" stop-color="var(--shell-light)"/>
+      <stop offset=".44" stop-color="var(--shell)"/><stop offset="1" stop-color="var(--shell-shadow)"/>
+    </linearGradient>
+    <linearGradient id="cp-lip" x2="0" y2="1">
+      <stop stop-color="#a59580"/><stop offset=".04" stop-color="#756f67"/>
+      <stop offset=".38" stop-color="#393d3f"/><stop offset=".8" stop-color="#202529"/><stop offset="1" stop-color="#121719"/>
+    </linearGradient>
+    <linearGradient id="cp-panel" x2="0" y2="1">
+      <stop stop-color="#303438"/><stop offset=".32" stop-color="#252b30"/><stop offset=".81" stop-color="#11171d"/>
+      <stop offset=".88" stop-color="#080c0f"/><stop offset="1" stop-color="#14191c"/>
+    </linearGradient>
+    <linearGradient id="cp-satin" x2=".12" y2="1">
+      <stop stop-color="#a39b88"/><stop offset=".08" stop-color="#696964"/><stop offset=".28" stop-color="#43494c"/>
+      <stop offset=".75" stop-color="#25282a"/><stop offset=".89" stop-color="#181c1d"/><stop offset="1" stop-color="#090e11"/>
+    </linearGradient>
+    <linearGradient id="cp-sheen" x2=".24" y2="1">
+      <stop stop-color="#eed9bd" stop-opacity=".25"/><stop offset=".48" stop-color="#d5e5ee" stop-opacity=".015"/>
+      <stop offset=".55" stop-color="#051b27" stop-opacity=".08"/><stop offset="1" stop-color="#07111a" stop-opacity=".4"/>
+    </linearGradient>
+    <pattern id="cp-weave" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-39)">
+      <path d="M0 0h6v6H0zM6 6h6v6H6z" fill="#9ea195" opacity=".09"/>
+      <path d="M0 1h6m-6 2h6m-6 2h6M6 7h6m-6 2h6m-6 2h6" stroke="#131617" stroke-width=".75" opacity=".5"/>
+    </pattern>
     <linearGradient id="cp-dash" x2=".22" y2="1" gradientUnits="objectBoundingBox">
       <stop stop-color="#647077"/><stop offset=".18" stop-color="#39454b"/>
       <stop offset=".38" stop-color="#253137"/><stop offset=".8" stop-color="#1b2226"/><stop offset="1" stop-color="#151b1e"/>
@@ -35,9 +59,6 @@
     <pattern id="cp-grain" width="7" height="6" patternUnits="userSpaceOnUse">
       <path d="M.6 1.8l1.5-.3m1.7 2.4l1.2-.5m1.2 2l1-.3" fill="none" stroke="#cfcec0" stroke-opacity=".14" stroke-width=".65"/>
       <path d="M1 3.9l1.6-.4M4 .6l1.2-.3" stroke="#0c1214" stroke-opacity=".28" stroke-width=".9"/>
-    </pattern>
-    <pattern id="cp-brush" width="55" height="5" patternUnits="userSpaceOnUse">
-      <path d="M0 .6h55m-49 2.1h13m10-.5h14m-40 1.9h6" fill="none" stroke="#fff9e4" stroke-opacity=".28" stroke-width=".6"/>
     </pattern>`;
 
   function pointAt(radius, degrees) {
@@ -45,7 +66,7 @@
     return `${(Math.sin(angle) * radius).toFixed(2)} ${(-Math.cos(angle) * radius).toFixed(2)}`;
   }
 
-  function gauge(kind) {
+  function gauge(kind, sprint) {
     const isTach = kind === 'tach';
     const divisions = isTach ? 8 : 12;
     const steps = divisions * 4;
@@ -53,28 +74,61 @@
     for (let i = 0; i <= steps; i++) {
       const angle = -halfSweep + 2 * halfSweep * i / steps;
       const major = i % 4 === 0;
-      const color = major ? '#fff1cb' : '#a2a9a2';
+      const color = isTach && i >= (sprint ? 26 : 29) ? (sprint ? '#b5271f' : '#ff795e')
+        : sprint ? '#122526' : major ? '#fff1cb' : '#a2a9a2';
       scale += `<path d="M${pointAt(major ? 48 : 53, angle)} L${pointAt(57, angle)}" stroke="${color}" stroke-width="${major ? 2.6 : 1.3}"/>`;
       if (major && (isTach || i % 8 === 0)) {
-        const [x, y] = pointAt(40, angle).split(' ');
+        const [x, y] = pointAt(38, angle).split(' ');
         scale += `<text x="${x}" y="${y}" dy=".35em" fill="${color}">${isTach ? i / 4 : i * 5}</text>`;
       }
     }
-    return `<circle cy="3" r="66.5" fill="#141b1d"/>
-      <circle r="65" fill="url(#cp-chrome)"/><circle r="62.6" fill="#141c20"/>
-      <circle r="59.5" fill="url(#cp-face)" stroke="#4f5958" stroke-width="1.2"/>
-      <g font-size="${isTach ? 11 : 9.5}" font-weight="650" text-anchor="middle">${scale}</g>
-      ${isTach ? '<path data-part="redline" fill="none" stroke="#f28059" stroke-width="2.7"/>' : ''}
-      <text y="20" font-size="7.5" font-weight="650" fill="#c2c8bc" text-anchor="middle" letter-spacing=".8">${isTach ? '×1000 / MIN' : 'KM/H'}</text>
-      <path d="M-20 23h40v15h-40z" fill="#0c1619" stroke="#4b5651"/>
-      <text data-part="${kind}-value" y="35.3" fill="#f3c383" font-size="${isTach ? 12 : 14}" font-family="Consolas,monospace" text-anchor="middle"></text>
+    return `<circle cy="3" r="68" fill="#060a0c"/>
+      <circle r="65.5" fill="url(#cp-chrome)"/><circle r="62.6" fill="#081014"/>
+      <circle r="59.5" fill="${sprint ? '#e9e9cf' : 'url(#cp-face)'}" stroke="#4f5958" stroke-width="1.2"/>
+      <g font-size="${isTach ? 12 : 10.8}" font-weight="700" text-anchor="middle">${scale}</g>
+      ${isTach ? '<path data-part="redline" fill="none" stroke="#ff694f" stroke-width="3.5"/>' : ''}
+      <text y="20" font-size="7.5" font-weight="650" fill="${sprint ? '#304946' : '#c2c8bc'}" text-anchor="middle" letter-spacing=".8">${isTach ? '×1000 / MIN' : 'KM/H'}</text>
+      ${isTach ? '<rect x="-20" y="26" width="40" height="16" fill="#050c0f" stroke="#445459"/><text data-part="tach-value" y="38" fill="#f3c383" font-size="12" font-family="Consolas,monospace" text-anchor="middle"></text>' :
+        '<path d="M-16 32h32M-12 36h24" stroke="var(--shell-light)" stroke-width="2.1"/>'}
       <g data-part="${kind}-needle">
         <path d="M-.8-53L2.4-8l1.8 16-6.7.8L-2.2-8z" fill="#0a1013" opacity=".8" transform="translate(1.3 1.8)"/>
-        <path d="M-.65-53L2-10l.9 18H-3l1-18z" fill="#ff864b"/>
+        <path d="M-.85-53L2.2-10l.9 18H-3l1-18z" fill="${sprint ? '#d3230f' : '#ff7448'}"/>
         <path d="M-.65-52l.9 39" stroke="#ffda91" stroke-width="1"/>
       </g>
-      <circle r="5.4" fill="url(#cp-chrome)"/><circle r="3.1" fill="#263134"/>
-      <path d="M-51 -23A56 56 0 0 1 36 -43" fill="none" stroke="#fff" opacity=".13" stroke-width="1.3"/>`;
+      <circle r="6" fill="url(#cp-chrome)"/><circle r="3.9" fill="#11161b"/>
+      <circle r="59" fill="url(#cp-sheen)"/>
+      <path d="M-51 -23A56 56 0 0 1 36 -43" fill="none" stroke="#fff" opacity=".16" stroke-width="1.5"/>`;
+  }
+
+  function cluster(sprint) {
+    // The digital readout stays above the wheel rim throughout the steering arc.
+    const leds = Array.from({ length: 10 }, (_, index) =>
+      `<rect x="${index * 12 - 58}" y="55" width="9" height="7" rx="1.7" fill="${index < 5 ? '#8ee3ae' : index < 8 ? '#ffbd58' : '#ff6952'}"/>`
+    ).join('');
+    const hood = sprint ? `
+      <path d="M-263 217L-243 42Q-242 16-217 16H217Q242 16 243 42L263 217Z" fill="url(#cp-cap)" stroke="#131a1c" stroke-width="5"/>
+      <path d="M-260 213L-238 52Q-237 31-218 31H218Q237 31 238 52L260 213Z" fill="url(#cp-grain)"/>
+      <path d="M-249 216L-233 57Q-232 39-212 39H212Q232 39 233 57L249 216Z" fill="url(#cp-panel)" stroke="#10161a" stroke-width="7"/>
+      <path d="M-236 154l10-98q1-9 12-9h428q11 0 12 9l10 98" fill="none" stroke="#76bfaa" stroke-width="2.1"/>
+      <rect x="-237" y="215" width="474" height="9" fill="#0a1013"/>` :
+      `<path d="M-264 205L-240 72Q-236 43-212 33Q-149 4 0 4T212 33Q236 43 240 72L264 205L239 235H-239Z" fill="#0c1012" stroke="#0a0c0e" stroke-width="6"/>
+      <path d="M-261 194L-237 72Q-232 45-210 35Q-149 6 0 6T210 35Q232 45 237 72L261 194L242 206L211 93Q201 65 177 61Q65 42 0 42T-177 61Q-201 65-211 93L-242 206Z" fill="url(#cp-lip)"/>
+      <path d="M-251 185L-229 80Q-224 54-208 47Q-151 19 0 19T208 47Q224 54 229 80L251 185" stroke="#d4b28b" stroke-opacity=".62" stroke-width="1.8" stroke-dasharray="6 5" fill="none"/>
+      <path d="M-245 198L-213 80Q-210 64-191 59Q-131 39 0 39T191 59Q210 64 213 80L245 198L227 226H-227Z" fill="url(#cp-panel)" stroke="#090b0d" stroke-width="4"/>`;
+    return hood + `
+      <g transform="translate(-147 136) scale(1.13)">${gauge('speed', sprint)}</g>
+      <g transform="translate(147 136) scale(1.13)">${gauge('tach', sprint)}</g>
+      <g data-part="lights">${leds}</g>
+      <rect x="-66" y="70" width="132" height="91" rx="6" fill="#080d10" stroke="#485153" stroke-width="2"/>
+      <rect x="-62" y="74" width="124" height="83" rx="4" fill="#0f1717" stroke="#242626"/>
+      <g font-family="Consolas,monospace" text-anchor="middle" font-weight="bold">
+        <text data-part="speed-value" x="-20" y="124" font-size="51" letter-spacing="-3" fill="${sprint ? '#90ffd6' : '#fff5d5'}"></text>
+        <text x="-18" y="147" font-size="15" letter-spacing="2" fill="#bec6b6">KM/H</text>
+        <path d="M24 89v54" stroke="#465452" stroke-width="2"/>
+        <text data-part="gear" x="43" y="124" font-size="44" fill="#ffc365"></text>
+        <text data-part="drive" x="43" y="145" font-size="15" fill="#bec6b6"></text>
+      </g>
+      <path d="M-60 76H60V91L-60 98Z" fill="#fff8d3" opacity=".04"/>`;
   }
 
   function wheel() {
@@ -99,39 +153,137 @@
     </g>`;
   }
 
-  function gearbox() {
-    const fastener = (x, y) => `<g transform="translate(${x} ${y})"><circle r="4" fill="#697271" stroke="#dee0d3"/><path d="M-1.6.7l3.2-1.4" stroke="#2b383b" stroke-width="1.6"/></g>`;
-    return `<g transform="skewX(-7)">
-      <path d="M-132 107l17-141q5-63 25-71l165-5q25 4 35 33l26 184z" fill="url(#cp-leather)" stroke="#141a1d" stroke-width="3"/>
-      <path d="M-128 107l17-140q7-61 24-67l165-7q14 1 24 19" fill="none" stroke="#b09a78" stroke-width="1.3" stroke-dasharray="4.3 4.2" opacity=".8"/>
-      <path d="M-132 107l17-141q5-63 25-71l165-5q25 4 35 33l26 184z" fill="url(#cp-grain)"/>
-      <rect x="-91" y="-83" width="182" height="177" rx="18" fill="#172024" stroke="#485256" stroke-width="3"/>
-      <rect x="-83" y="-78" width="166" height="163" rx="15" fill="url(#cp-chrome)" stroke="#101719" stroke-width="2.5"/>
-      <rect x="-79" y="-75" width="158" height="155" rx="12" fill="url(#cp-metal)" stroke="#737f7e"/>
-      <rect x="-79" y="-75" width="158" height="155" rx="12" fill="url(#cp-brush)"/>
-      ${fastener(-69,-63)}${fastener(69,-63)}${fastener(-69,68)}${fastener(69,68)}
+  function selector(sprint, manual) {
+    // A stitched surround encloses the shifter boot or the machined open gate.
+    const shell = sprint ? 'M-117 108l12-181q1-25 23-25H82q23 0 24 25l12 181Z'
+      : 'M-133 110l23-168q5-35 45-44q65-13 130 0q40 9 45 44l23 168Z';
+    const surround = `
+      <path d="${shell}" fill="url(#cp-leather)" stroke="#0d1315" stroke-width="5"/>
+      <path d="${shell}" fill="url(#cp-grain)"/>
+      <path d="${shell}" transform="scale(.95 .91)" stroke="var(--shell-light)" stroke-width="1.7" stroke-dasharray="5 4" opacity=".8" fill="none"/>
+      <path d="${shell}" transform="scale(.84 .8)" fill="url(#cp-chrome)" stroke="#080b0f" stroke-width="5"/>
+      <path d="${shell}" transform="scale(.807 .76)" fill="url(#cp-panel)" stroke="#111a1d" stroke-width="3"/>`;
+    const indicator = `
+      <rect x="-55" y="58" width="110" height="23" rx="4" fill="#081214" stroke="#667372" stroke-width="1.5"/>
+      <g text-anchor="middle" font-weight="800">
+        <text data-part="transmission" x="-14" y="74" fill="#d2e0d6" font-size="12" letter-spacing="1.4"></text>
+        <text data-part="gear-value" x="35" y="76" fill="var(--lamp)" font-size="19"></text>
+      </g>`;
+    if (!manual) {
+      // Only offer the positions used by the simulation: reverse, neutral and drive.
+      return surround + `
+        <rect x="-71" y="-62" width="142" height="114" rx="12" fill="url(#cp-weave)" stroke="#0f171b" stroke-width="3"/>
+        <rect x="-8" y="-59" width="51" height="106" rx="15" fill="url(#cp-chrome)"/>
+        <rect x="-4" y="-56" width="43" height="100" rx="13" fill="#0a1115"/>
+        <path d="M7-53v96m20-96v96" stroke="#3b4549" stroke-width="2.4"/>
+        <path d="M16-46v83" stroke="#667172" stroke-width="10" stroke-linecap="round"/>
+        <path d="M16-46v83" stroke="#090e11" stroke-width="6" stroke-linecap="round"/>
+        <g data-part="gate-labels" font-size="23" font-weight="850" text-anchor="middle" fill="#a2aaa8">
+          <text x="-41" y="-32">R</text><text x="-41" y="2">N</text><text x="-41" y="36">D</text>
+        </g>
+        <g data-part="lever">
+          <circle cx="-41" r="15" stroke="var(--lamp)" fill="#151d20" stroke-width="2"/>
+          <text data-part="engaged" x="-41" y="8" text-anchor="middle" font-weight="800" font-size="23" fill="var(--lamp)"></text>
+          <ellipse cx="22" cy="5" rx="34" ry="12" fill="#000" opacity=".55"/>
+          <rect x="6" y="-35" width="21" height="39" rx="7" fill="url(#cp-chrome)" stroke="#090d0d" stroke-width="2"/>
+          <rect x="-18" y="-52" width="73" height="39" rx="${sprint ? 9 : 18}" fill="url(#cp-leather)" stroke="#0b1014" stroke-width="3"/>
+          <rect x="-13" y="-48" width="62" height="30" rx="11" fill="url(#cp-grain)"/>
+          <path d="M-10-40h51" stroke="#8b928d" stroke-width="2.7"/>
+          <path d="M-9-24h52" stroke="var(--shell-light)" stroke-dasharray="4 3" stroke-width="1.5"/>
+          <rect x="40" y="-43" width="19" height="20" rx="6" fill="url(#cp-metal)" stroke="#131c20" stroke-width="2"/>
+        </g>` + indicator;
+    }
+    const boot = sprint ? `
+      <rect x="-79" y="-68" width="158" height="121" rx="21" fill="url(#cp-dash)" stroke="#0d1218" stroke-width="3"/>
+      ${[1, .84, .68, .52, .36].map(s => `
+        <rect transform="scale(${s})" x="-74" y="-50" width="148" height="96" rx="21" fill="url(#cp-leather)" stroke="#080a0b" stroke-width="5"/>`).join('')}` : `
+      <ellipse cx="0" cy="-6" rx="91" ry="68" fill="url(#cp-chrome)" stroke="#0b1013" stroke-width="3"/>
+      <ellipse cx="0" cy="-6" rx="85" ry="63" fill="url(#cp-face)" stroke="#1c2528" stroke-width="2"/>
+      <ellipse cx="0" cy="-6" rx="84" ry="62" fill="url(#cp-weave)"/>
+      ${[-75,75].map(x => `<circle cx="${x}" r="5" fill="url(#cp-metal)"/><path d="M${x-2} 2l4-4" stroke="#3c4447" stroke-width="2"/>`).join('')}`;
+    return surround + boot + `
       <g stroke-linecap="round" stroke-linejoin="round" fill="none">
-        <path data-part="gate-bevel" stroke="#eee8d7" stroke-width="14" transform="translate(0 1.7)"/>
-        <path data-part="gate-cut" stroke="#5b6564" stroke-width="13"/>
-        <path data-part="gate-hole" stroke="#192225" stroke-width="10"/>
+        <path data-part="gate-bevel" stroke="#080c0f" stroke-width="21" transform="translate(0 2)"/>
+        <path data-part="gate-cut" stroke="${sprint ? '#899895' : 'url(#cp-metal)'}" stroke-width="17"/>
+        <path data-part="gate-hole" stroke="#090f12" stroke-width="10"/>
       </g>
-      <g data-part="gate-labels" fill="#283437" text-anchor="middle" font-size="13" font-weight="750"></g>
-      <rect x="-35" y="55" width="70" height="19" rx="3" fill="#283336" stroke="#e1dfd0"/>
-      <text data-part="transmission" x="-7" y="67.8" fill="#e1ddd0" text-anchor="middle" font-size="8.5" font-weight="650" letter-spacing=".8"></text>
-      <text data-part="gear-value" x="23" y="70" fill="#ffcd88" text-anchor="middle" font-size="16" font-family="Consolas,monospace" font-weight="700"></text>
+      <g data-part="gate-labels" fill="#fff5da" text-anchor="middle" font-size="17" font-weight="800" stroke="#151c1c" stroke-width="3" paint-order="stroke"></g>
+      ${indicator}
       <g data-part="lever">
-        <ellipse cx="9" cy="3" rx="21" ry="8" fill="#111a1b" opacity=".25"/>
-        <path d="M-4 2l-3-27 10-1 3 26q-1 6-10 2z" fill="url(#cp-chrome)" stroke="#47514f" stroke-width="1.4"/>
-        <ellipse cx="-2" cy="-26" rx="15.7" ry="15" fill="url(#cp-ball)" stroke="#283538" stroke-width="1.5"/>
-        <path d="M-13-32q6-8 15-6" fill="none" stroke="#eee8d5" opacity=".64" stroke-width="1.3"/>
-        <path d="M-11-18q10 6 19-1" fill="none" stroke="#a2aaa3" opacity=".68" stroke-width="1"/>
-        <ellipse cx="-2" cy="-27" rx="8.6" ry="7.5" fill="#273639" stroke="#a0a698" stroke-width=".8"/>
-        <text data-part="engaged" x="-2" y="-23.2" fill="#f3d9a1" font-size="10.6" font-weight="750" text-anchor="middle"></text>
-      </g>
-    </g>`;
+        <ellipse cx="10" cy="5" rx="24" ry="9" fill="#030707" opacity=".68"/>
+        <path d="M-5 0l-7-39 14-1 4 39q0 7-11 1" fill="url(#cp-chrome)" stroke="#3a4745" stroke-width="1.5"/>
+        <path d="M-5-3l-5-34" stroke="#ddd8cd" stroke-width="2.4"/>
+        <path d="M-14-35h20v13q-9 5-18 2z" fill="#10191b" stroke="#5d6668"/>
+        <ellipse cx="-5" cy="-41" rx="24" ry="23" fill="${sprint ? 'url(#cp-leather)' : 'url(#cp-ball)'}" stroke="#0a1216" stroke-width="2.5"/>
+        <path d="M-24-48q6-15 24-12" fill="none" stroke="#fff9de" opacity=".67" stroke-width="2"/>
+        <path d="M-22-29q15 14 33 0" fill="none" stroke="#ede9d5" opacity=".49" stroke-width="1.7"/>
+        <ellipse cx="-5" cy="-43" rx="14.8" ry="13.8" fill="#122026" stroke="var(--shell-light)" stroke-width="1.8"/>
+        <text data-part="engaged" x="-5" y="-36" fill="#fff4d5" text-anchor="middle" font-size="19" font-weight="800"></text>
+      </g>`;
   }
 
-  function vent() {
+  function formulaWheel() {
+    const side = sign => `
+      <g transform="scale(${sign} 1)">
+        <g data-part="${sign > 0 ? 'up' : 'down'}-paddle">
+          <path d="M142-70l13-63q3-15 17-17l35-5q12-1 16 11l10 46-22 66z" fill="url(#cp-metal)" stroke="#0a1116" stroke-width="5"/>
+          <path d="M161-117l5-25 46-6 7 28-14 40-47-7z" fill="#192531"/>
+          <path d="M177-132h24${sign > 0 ? 'm-12-12v24' : ''}" stroke="#fff1d2" stroke-width="6" stroke-linecap="round"/>
+        </g>
+        <path d="M82-88l130-21q52-3 64 40q20 86-7 144q-9 24-37 25l-153-14 5-30 128 9q20-6 20-58l-9-67q-5-17-24-11l-100 27z" fill="url(#cp-chrome)" stroke="#090f12" stroke-width="7"/>
+        <path d="M215-108q63-4 68 64q14 80-16 130q-15 21-55 12l-6-38 17-9q13-19 6-37l-17-21-3-39 24-17-18-8z" fill="url(#cp-leather)" stroke="#0b1014" stroke-width="5"/>
+        <path d="M215-108q63-4 68 64q14 80-16 130q-15 21-55 12l-6-38 17-9q13-19 6-37l-17-21-3-39 24-17-18-8z" fill="url(#cp-grain)"/>
+        <path d="M244-89q25 12 27 66t-24 104" fill="none" stroke="#a3a190" stroke-width="2.8" stroke-dasharray="6 4"/>
+        <path d="M143-101l61-6 7 38-27 21 3 81 30 23-10 38-76-5z" fill="url(#cp-panel)" stroke="#131a1c" stroke-width="4"/>
+        ${['#ec4d42','#ffd55e','#2a85ee'].map((color,index) => `
+          <g transform="translate(${index ? 158 : 184} ${index ? index * 36 - 82 : -80})">
+            <circle r="16" stroke="#6b7679" fill="#080d10" stroke-width="2"/>
+            <circle r="12" fill="${color}"/><path d="M-9-3q3-9 13-6" fill="none" stroke="#fffae4" opacity=".8" stroke-width="2.5"/>
+          </g>`).join('')}
+        <circle cx="158" cy="50" r="24" fill="#0b1217" stroke="#a4bdc2" stroke-width="4" stroke-dasharray="2 5"/>
+        <circle cx="158" cy="50" r="18" fill="url(#cp-chrome)"/>
+        <path d="M155 65l-2-29 11-2 2 29Z" fill="#242b33" stroke="#11161b" stroke-width="2"/>
+        <path d="M158 34l1 11" stroke="#ffcf34" stroke-width="4"/>
+      </g>`;
+    const leds = Array.from({ length: 14 }, (_, i) =>
+      `<circle cx="${i * 17 - 110.5}" cy="-90" r="6.6" fill="${i < 6 ? '#6dff9f' : i < 10 ? '#ffdd37' : '#ff4647'}"/>`
+    ).join('');
+    return `<g data-part="wheel-mount"><g data-part="wheel">
+      <path d="M-118 190l8-139h220l8 139" fill="url(#cp-panel)" stroke="#101822" stroke-width="8"/>
+      ${side(-1)}${side(1)}
+      <path d="M-157-98l31-18h252l31 18-21 45-7 111-28 39h-202l-28-39-7-111Z" fill="url(#cp-panel)" stroke="#090d12" stroke-width="7"/>
+      <path d="M-146-98l24-12h244l24 12-15 40-7 115-27 33H-97l-27-33-7-115Z" fill="url(#cp-weave)" stroke="#606d75" stroke-width="2"/>
+      <path d="M-144-100l21-10h246l21 10" fill="none" stroke="#ffcf34" stroke-width="4"/>
+      <g data-part="lights">${leds}</g>
+      <rect x="-119" y="-75" width="238" height="138" rx="8" fill="#08101a" stroke="#55616d" stroke-width="4"/>
+      <path d="M-112-68h224v22l-224 57Z" fill="#1c2a38"/>
+      <path d="M27-66v89m-137 2h220" stroke="#43637d" stroke-width="2.8"/>
+      <g font-family="Consolas,monospace" text-anchor="middle" font-weight="800">
+        <text data-part="speed-value" x="-43" y="-9" font-size="66" fill="#f3fcff"></text>
+        <text x="-41" y="15" font-size="18" letter-spacing="3" fill="#b9d1da">KM/H</text>
+        <g data-part="gear-value"><g data-part="engaged"><text data-part="gear" x="71" y="10" font-size="89" fill="#ffdd4e"></text></g></g>
+        <text data-part="tach-value" x="-72" y="51" font-size="26" fill="#f2fdfb"></text>
+        <text x="-8" y="50" font-size="16" fill="#aac1d2">RPM</text>
+        <text data-part="transmission" x="69" y="50" fill="#74d2fe" font-size="20"></text>
+      </g>
+      <path d="M-105 70h40l7 13h-38zm210 0H65l-7 13H96Z" fill="#1851cf"/>
+      <text data-part="model" y="84" text-anchor="middle" fill="#edeff3" font-style="italic" font-weight="800" font-size="16" letter-spacing="2">VEKTOR F6</text>
+    </g></g>`;
+  }
+
+  function vent(sprint) {
+    if (sprint) {
+      return `<circle r="54" fill="url(#cp-chrome)" stroke="#0a1315" stroke-width="5"/>
+        <circle r="47" fill="#081014" stroke="#383f41" stroke-width="4"/>
+        <g transform="rotate(-17)">
+          ${[-30,-20,-10,0,10,20,30].map(y => {
+            const x = Math.sqrt(42 ** 2 - y ** 2);
+            return `<path d="M${-x} ${y}H${x}" stroke="#435459" stroke-width="6"/>`;
+          }).join('')}
+          <path d="M0-41v82" stroke="#596c6e" stroke-width="6"/>
+          <rect x="-8" y="-12" width="16" height="24" rx="4" fill="url(#cp-chrome)"/>
+        </g>`;
+    }
     let slats = '';
     for (let i = 0; i < 6; i++) {
       const y = -14 + i * 5.3;
@@ -145,77 +297,212 @@
   class StuntExCockpit {
     constructor(container) {
       this.container = container;
-      this.plate = [];
-      this.gear = null;
-      this.gateCount = 0;
-      this.knob = [0, 0];
       this.prefix = `stuntex-cockpit-${++instanceCount}-`;
       container.classList.add('stuntex-cockpit');
       container.setAttribute('aria-hidden', 'true');
+      this.observer = new ResizeObserver(() => this.resize());
+      this.observer.observe(container);
+      this.observer.observe(container.parentElement);
+    }
+
+    configure(model, manual, count) {
+      const container = this.container;
+      this.model = container.dataset.model = model;
+      this.manual = manual;
+      this.formula = model === 'formula';
+      const sprint = model === 'sprint';
+      this.plate = [];
+      this.gear = this.maxRpm = this.speed = this.rpm = this.steer = this.lit = null;
+      this.knob = [0, 0];
       const graphic = `<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" aria-hidden="true">
         <defs>${gradients}</defs>
-        <path data-part="shell" fill="url(#cp-dash)" stroke="#141a1d" stroke-width="4"/>
-        <path data-part="surface" fill="url(#cp-cap)"/>
+        ${this.formula ? formulaWheel() : `
+        <path data-part="bonnet" fill="url(#cp-trim)" stroke="#262727" stroke-width="2.4"/>
+        <path data-part="lip" fill="url(#cp-lip)" stroke="#111519" stroke-width="3"/>
+        <path data-part="shell" fill="url(#cp-dash)" stroke="#070a0c" stroke-width="4"/>
+        <path data-part="surface" fill="url(#cp-satin)"/>
         <path data-part="texture" fill="url(#cp-grain)"/>
         <path data-part="seam" fill="none" stroke="#ad9374" stroke-width="1.4" stroke-dasharray="4.3 4.2" opacity=".78"/>
-        <g data-part="vent">${vent()}</g>
-        <g data-part="cluster">
-          <path d="M-178 166l11-79q5-35 45-52Q-60 8 13 11q102 0 149 44 14 12 18 33l12 77-13 16h-346z" fill="#20282b" stroke="#151b1e" stroke-width="4"/>
-          <path d="M-178 161l12-77q6-31 45-47Q-61 12 13 14q104 0 148 45l8 13Q116 40 14 39q-122-1-176 58l-13 64z" fill="url(#cp-cap)"/>
-          <path d="M-161 94q54-65 175-62 96 1 151 42" fill="none" stroke="#b0a18a" stroke-width="1.3" stroke-dasharray="5 4" opacity=".72"/>
-          <g transform="translate(-69 113)">${gauge('speed')}</g><g transform="translate(70 113)">${gauge('tach')}</g>
+        <path data-part="trim" fill="url(#cp-panel)" stroke="#101214" stroke-width="2.5"/>
+        <path data-part="weave" fill="url(#cp-weave)"/>
+        <path data-part="accent" fill="none" stroke="var(--shell)" stroke-width="3.5"/>
+        <g data-part="driver-vent">${vent(sprint)}</g>
+        <g data-part="vent">${vent(sprint)}</g>
+        <g data-part="passenger">
+          <path d="M-163-26h322l4 14H-168z" fill="#12171a"/>
+          <path d="M-153-22h299M-154-18h300" stroke="#62615b" stroke-width="1.5"/>
+          <path d="M-162 9q0-5 5-5h308l12 66h-330z" fill="#1e2528" stroke="#0f1316" stroke-width="3"/>
+          <path d="M-40 23h80v10h-80z" fill="#0c1213" stroke="#555552" stroke-width="1.4"/>
+          <path d="M-36 24h72" stroke="#b6ae97" stroke-width="1.4"/>
         </g>
-        <g data-part="shifter">${gearbox()}</g>
-        <g data-part="wheel-mount"><g data-part="wheel">${wheel()}</g></g>
+        <g data-part="cluster">${cluster(sprint)}</g>
+        <g data-part="shifter">${selector(sprint, manual)}</g>
+        <g data-part="wheel-mount"><g data-part="wheel">${wheel()}</g></g>`}
       </svg>`;
       container.innerHTML = graphic.replaceAll('cp-', this.prefix);
       this.svg = container.firstElementChild;
       this.parts = {};
       for (const element of this.svg.querySelectorAll('[data-part]')) this.parts[element.dataset.part] = element;
-      this.observer = new ResizeObserver(() => this.resize());
-      this.observer.observe(container);
+      this.parts.transmission.textContent = manual ? (this.formula ? 'SEQ' : 'MANUAL') : 'AUTO';
+      if (!this.formula) {
+        this.parts.model.textContent = sprint ? 'SPRINT RS' : 'APEX GT';
+        this.parts.stripe.setAttribute('fill', sprint ? '#7cccc3' : '#df9a54');
+        this.parts.drive.textContent = manual ? 'M' : 'A';
+        if (manual) this.setGates(count);
+      }
       this.resize();
     }
 
     resize() {
-      const { width, height } = this.container.getBoundingClientRect();
-      if (!width || !height) return;
+      const { width, height, bottom } = this.container.getBoundingClientRect();
+      if (!width || !height || !this.svg) return;
       const w = 300 * width / height;
       this.svg.setAttribute('viewBox', `0 0 ${w} 300`);
-      const driver = w * (w < 820 ? .325 : .416);
-      const shifter = w < 820 ? w * .81 : Math.min(w * .77, driver + 475);
-      const topEdge = `M-4 83 Q${driver * .42} 82 ${driver - 154} 57 Q${driver} -2 ${driver + 160} 55 Q${shifter - 75} 76 ${shifter} 76 L${w + 4} 60`;
-      const lip = `Q${shifter - 28} 103 ${driver + 183} 88 Q${driver + 75} 48 ${driver - 155} 90 Q${driver * .6} 109 -4 112`;
-      this.parts.shell.setAttribute('d', `${topEdge}V305H-4Z`);
-      this.parts.surface.setAttribute('d', `${topEdge}v29 ${lip}Z`);
-      this.parts.texture.setAttribute('d', `${topEdge}V305H-4Z`);
-      this.parts.seam.setAttribute('d', `M${w + 4} 94 ${lip}`);
-      this.parts.cluster.setAttribute('transform', `translate(${driver} 5)`);
-      this.parts['wheel-mount'].setAttribute('transform', `translate(${driver} 264) scale(1.16 .87)`);
-      this.parts.shifter.setAttribute('transform', `translate(${shifter} 201)`);
+      const frame = this.container.parentElement;
+      this.screenWidth = width;
+      this.screenHeight = frame.clientHeight;
+      this.mirrorWidth = this.screenHeight >= 340 && width >= 660
+        ? Math.round(Math.min(320, width * .208, this.screenHeight * .42)) : 0;
+      if (this.mirror) this.placeMirror();
+      if (this.formula) {
+        this.container.classList.remove('map-docked');
+        this.parts['wheel-mount'].setAttribute('transform', `translate(${w / 2} 175) scale(${Math.min(1.09, w * .0015)})`);
+        return;
+      }
+      const compact = w < 1050;
+      const clusterScale = Math.min(1.13, w * .62 / 525);
+      const driver = w * (compact ? .339 : .4);
+      const shifter = Math.min(w * .816, driver + 495);
+      const shifterScale = Math.min(1.12, w * .36 / 254);
+      const hood = `M-8 42Q${w * .035} 21 ${w * .136} 39Q${w * .48} 73 ${w * .81} 42Q${w * .955} 19 ${w + 8} 42`;
+      const lip = `M-8 61Q${w * .28} 43 ${w * .53} 63T${w + 8} 53`;
+      const topEdge = `M-8 93Q${driver} 57 ${shifter} 84L${w + 8} 72`;
+      const seam = `M-8 131Q${driver} 86 ${shifter} 121L${w + 8} 108`;
+      const fascia = `M-8 148Q${driver} 112 ${shifter} 144L${w + 8} 136`;
+      const depth = `V207Q${shifter} 224 ${driver} 205T-8 221Z`;
+      this.parts.bonnet.setAttribute('d', hood + 'V120H-8Z');
+      this.parts.lip.setAttribute('d', lip + 'V134H-8Z');
+      this.parts.shell.setAttribute('d', topEdge + 'V305H-8Z');
+      this.parts.surface.setAttribute('d', topEdge + `V113Q${shifter} 135 ${driver} 114T-8 138Z`);
+      this.parts.texture.setAttribute('d', topEdge + 'V305H-8Z');
+      this.parts.seam.setAttribute('d', seam);
+      this.parts.trim.setAttribute('d', fascia + depth);
+      this.parts.weave.setAttribute('d', fascia + depth);
+      this.parts.accent.setAttribute('d', fascia);
+      this.parts.cluster.setAttribute('transform', `translate(${driver} ${compact ? 24 : 0}) scale(${clusterScale})`);
+      this.parts['wheel-mount'].setAttribute('transform', `translate(${driver} 278) scale(${1.34 * clusterScale} .69)`);
+      this.parts.shifter.setAttribute('transform', `translate(${shifter} ${298 - shifterScale * 94}) scale(${shifterScale}) skewX(-5)`);
+      // The route monitor occupies the space to the right of the gearbox when
+      // it fits. On portrait screens it stays in the HUD instead.
+      const buttons = frame.querySelector('.pedals')?.getBoundingClientRect();
+      const pedals = buttons?.width && buttons.top < bottom ? width - buttons.left : 0;
+      const available = (w - shifter - 130 * shifterScale) * height / 300 - pedals;
+      const routeWidth = Math.min(140, Math.max(88, height * .71));
+      const dock = height >= 108 && available > routeWidth + (pedals ? 36 : 64);
+      this.container.classList.toggle('map-docked', dock);
+      if (dock) {
+        frame.style.setProperty('--route-center', `${width - pedals - available + Math.min(available / 2, 170)}px`);
+        frame.style.setProperty('--route-size', `${routeWidth}px`);
+        frame.style.setProperty('--route-base', `${height * .075}px`);
+      }
       const ventX = Math.min(shifter + 239, w - 98);
-      this.parts.vent.style.display = ventX - shifter > 176 ? '' : 'none';
-      this.parts.vent.setAttribute('transform', `translate(${ventX} 131) skewX(-5)`);
+      this.parts.vent.style.display = !dock && ventX - shifter > 183 ? '' : 'none';
+      this.parts.vent.setAttribute('transform', `translate(${ventX} 174) skewX(-5)`);
+      const left = this.parts['driver-vent'];
+      const leftX = driver - 440 * clusterScale;
+      left.style.display = leftX > 79 ? '' : 'none';
+      left.setAttribute('transform', `translate(${leftX} 171) skewX(5)`);
+      const glovebox = dock ? available > 260 + height * 1.25 : w - shifter > 425;
+      this.parts.passenger.style.display = glovebox ? '' : 'none';
+      this.parts.passenger.setAttribute('transform', `translate(${w - 195} 241)`);
+    }
+
+    placeMirror() {
+      const width = this.mirrorWidth;
+      const height = Math.round(width / 4);
+      const commands = this.container.parentElement.querySelector('.commands');
+      const rightEdge = commands?.getBoundingClientRect().left ?? this.screenWidth;
+      const left = Math.round(Math.min(this.screenWidth * .66, rightEdge - width - 18));
+      const top = Math.round(this.screenHeight * .027 + 4);
+      this.mirror.frame.hidden = !width;
+      Object.assign(this.mirror.frame.style, {
+        width: width + 'px', height: height + 'px', left: left + 'px', top: top + 'px'
+      });
+      this.mirror.viewport.set(left, this.screenHeight - top - height, width, height);
+      this.mirror.lastUpdate = -Infinity;
+    }
+
+    makeMirror() {
+      const frame = document.createElement('div');
+      frame.className = 'rear-mirror';
+      frame.setAttribute('aria-hidden', 'true');
+      this.container.after(frame);
+      const target = new THREE.WebGLRenderTarget(384, 96);
+      target.texture.repeat.x = -1;
+      target.texture.offset.x = 1;
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({
+        map: target.texture, depthTest: false, depthWrite: false, toneMapped: false
+      }));
+      const overlay = new THREE.Scene();
+      overlay.add(glass);
+      const lens = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+      lens.position.z = 1;
+      this.mirror = {
+        frame, target, glass, overlay, lens, rear: new THREE.PerspectiveCamera(26, 4, .1, 6000),
+        viewport: new THREE.Vector4(), previous: new THREE.Vector4()
+      };
+      this.placeMirror();
+    }
+
+    drawMirror(renderer, scene, camera, now) {
+      if (!this.car || !this.mirrorWidth) return;
+      if (!this.mirror) this.makeMirror();
+      const m = this.mirror;
+      const shadows = renderer.shadowMap.autoUpdate;
+      const clear = renderer.autoClear;
+      renderer.getViewport(m.previous);
+      try {
+        // Keep the main view at full frame rate. Reuse its shadow maps and
+        // cache the small reflected view on the GPU between updates.
+        renderer.shadowMap.autoUpdate = false;
+        if (now - m.lastUpdate >= 80) {
+          const [x, y, z] = this.car.local([0, 0, 1]);
+          const p = m.rear.position.copy(camera.position);
+          p.y += .08;
+          m.rear.up.copy(camera.up);
+          m.rear.lookAt(p.x + x, p.y + y * .64 - .06, p.z + z);
+          renderer.setRenderTarget(m.target);
+          renderer.render(scene, m.rear);
+          renderer.setRenderTarget(null);
+          m.lastUpdate = now;
+        }
+        renderer.autoClear = false;
+        renderer.setViewport(m.viewport);
+        renderer.render(m.overlay, m.lens);
+      } finally {
+        if (renderer.getRenderTarget() === m.target) renderer.setRenderTarget(null);
+        renderer.shadowMap.autoUpdate = shadows;
+        renderer.autoClear = clear;
+        renderer.setViewport(m.previous);
+      }
     }
 
     setGates(count) {
       const positions = { 0: [0, 0] };
       const labels = [];
       const paths = [];
-      const columns = count === 6 ? [-54,-18,18,54] : [-40,0,40];
-      for (let i = 1; i <= count; i++) positions[i] = [columns[Math.floor((i - 1) / 2)], i % 2 ? -28 : 28];
-      positions[-1] = [columns[columns.length - 1], 28];
+      const columns = [-43, 0, 43];
+      for (let i = 1; i <= count; i++) positions[i] = [columns[Math.floor((i - 1) / 2)], i % 2 ? -27 : 23];
+      positions[-1] = [43, 23];
       for (const [gear, [x, y]] of Object.entries(positions)) {
         if (gear === '0') continue;
         paths.push(`M${x} 0v${y}`);
-        labels.push(`<text x="${x}" y="${y < 0 ? -43 : 48}">${gear === '-1' ? 'R' : gear}</text>`);
+        labels.push(`<text x="${x}" y="${y < 0 ? -41 : 49}">${gear === '-1' ? 'R' : gear}</text>`);
       }
       paths.push(`M${columns[0]} 0H${columns[columns.length - 1]}`);
       for (const part of ['gate-bevel','gate-cut','gate-hole']) this.parts[part].setAttribute('d', paths.join(' '));
       this.parts['gate-labels'].innerHTML = labels.join('');
       this.positions = positions;
-      this.gateCount = count;
-      this.gear = null;
     }
 
     shift(target, now) {
@@ -227,8 +514,8 @@
       }
       const [x, y] = this.knob;
       // The rod must cross the neutral channel before moving into the next slot.
-      this.plate = [[x,y], [x,0], [target[0],0], target];
-      this.travel = Math.abs(y) + Math.abs(target[0] - x) + Math.abs(target[1]);
+      this.plate = this.manual ? [[x,y], [x,0], [target[0],0], target] : [[x,y], target];
+      this.travel = this.manual ? Math.abs(y) + Math.abs(target[0] - x) + Math.abs(target[1]) : Math.abs(target[1] - y);
       this.shiftStart = now;
     }
 
@@ -254,59 +541,75 @@
 
     update(car) {
       if (this.container.hidden) return;
+      this.car = car;
       const count = Math.max(4, Math.min(6, Math.round(car.spec?.numGears || 5)));
-      if (count !== this.gateCount) this.setGates(count);
+      const model = car.modelId === 'formula' || count === 6 ? 'formula'
+        : car.modelId === 'sprint' || count === 4 ? 'sprint' : 'apex';
+      const manual = Boolean(car.manual);
+      if (model !== this.model || manual !== this.manual) this.configure(model, manual, count);
       const maxRpm = car.spec?.maxRpm || 7250;
-      if (maxRpm !== this.maxRpm) {
+      if (!this.formula && maxRpm !== this.maxRpm) {
         const start = halfSweep * (Math.min(maxRpm / 8000, 1) * 2 - 1);
         this.parts.redline.setAttribute('d', `M${pointAt(58, start)} A58 58 0 0 1 ${pointAt(58, halfSweep)}`);
         this.maxRpm = maxRpm;
       }
-      const model = car.modelId === 'sprint' || count === 4 ? 'SPRINT RS' : 'APEX GT';
-      if (model !== this.model) {
-        this.parts.model.textContent = model;
-        this.parts.stripe.setAttribute('fill', model === 'SPRINT RS' ? '#7cccc3' : '#df9a54');
-        this.model = model;
-      }
-      const gear = Object.hasOwn(this.positions, car.gear) ? car.gear : 0;
+      const gear = car.gear >= -1 && car.gear <= count ? car.gear : 0;
       const now = performance.now();
       if (gear !== this.gear) {
-        this.shift(this.positions[gear], now);
         const label = gear < 0 ? 'R' : gear === 0 ? 'N' : gear;
-        this.parts.engaged.textContent = label;
-        this.parts['gear-value'].textContent = label;
+        this.parts.gear.textContent = label;
+        if (this.formula) {
+          if (manual && this.gear !== null) {
+            const paddle = this.parts[gear > this.gear ? 'up-paddle' : 'down-paddle'];
+            paddle.animate([{ transform: 'translateY(12px)', filter: 'brightness(2)' }, { transform: 'none' }], 210);
+          }
+        } else {
+          const detent = Math.sign(gear);
+          if (manual || this.gear === null || Math.sign(this.gear) !== detent) {
+            this.shift(manual ? this.positions[gear] : [0, detent * 34 - 6], now);
+          }
+          this.parts.engaged.textContent = !manual && gear > 0 ? 'D' : label;
+          this.parts['gear-value'].textContent = label;
+        }
         this.gear = gear;
       }
       if (this.plate.length) this.moveLever(now);
       const speed = Math.max(0, Math.round(Math.abs(car.kmh || 0)));
       const rpm = Math.max(0, car.rpm || 0);
-      const steer = Math.round(Math.max(-1, Math.min(1, car.steer || 0)) * 210);
+      const steer = Math.round(Math.max(-1, Math.min(1, car.steer || 0)) * (this.formula ? 28 : 210));
       if (steer !== this.steer) {
         this.parts.wheel.setAttribute('transform', `rotate(${steer})`);
         this.steer = steer;
       }
       if (speed !== this.speed) {
         this.parts['speed-value'].textContent = speed;
-        this.parts['speed-needle'].setAttribute('transform', `rotate(${halfSweep * (Math.min(speed / 240, 1) * 2 - 1)})`);
+        this.parts['speed-needle']?.setAttribute('transform', `rotate(${halfSweep * (Math.min(speed / 240, 1) * 2 - 1)})`);
         this.speed = speed;
       }
       const indicatedRpm = Math.round(rpm / 25) * 25;
       if (indicatedRpm !== this.rpm) {
         this.parts['tach-value'].textContent = indicatedRpm;
-        this.parts['tach-needle'].setAttribute('transform', `rotate(${halfSweep * (Math.min(rpm / 8000, 1) * 2 - 1)})`);
+        this.parts['tach-needle']?.setAttribute('transform', `rotate(${halfSweep * (Math.min(rpm / 8000, 1) * 2 - 1)})`);
         this.rpm = indicatedRpm;
       }
-      const transmission = car.manual ? 'MANUAL' : 'AUTO';
-      if (this.transmission !== transmission) {
-        this.parts.transmission.textContent = transmission;
-        this.transmission = transmission;
+      const lamps = this.parts.lights.children;
+      const revs = Math.min(lamps.length, Math.max(0, Math.round((rpm / maxRpm - .44) * 1.8 * lamps.length)));
+      if (revs !== this.lit) {
+        for (let i = 0; i < lamps.length; i++) lamps[i].setAttribute('opacity', i < revs ? 1 : .16);
+        this.lit = revs;
       }
     }
 
     destroy() {
       this.observer.disconnect();
-      this.svg.remove();
-      this.container.classList.remove('stuntex-cockpit');
+      if (this.mirror) {
+        this.mirror.frame.remove();
+        this.mirror.glass.geometry.dispose();
+        this.mirror.glass.material.dispose();
+        this.mirror.target.dispose();
+      }
+      this.svg?.remove();
+      this.container.classList.remove('stuntex-cockpit', 'map-docked');
     }
   }
 

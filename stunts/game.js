@@ -277,7 +277,15 @@
       const car = this.car, m = this.model;
       m.position.set(...car.pos);
       m.quaternion.set(...car.q);
-      m.visible = this.view !== 'cockpit';
+      const formula = car.modelId === 'formula';
+      m.visible = this.view !== 'cockpit' || formula;
+      if (m.driver) m.driver.visible = this.view !== 'cockpit';
+      if (formula && !this.wheelMap) {
+        // The rear-view camera uses the default layer. Keep the driver's
+        // airbox and rear wing out of the reflection.
+        m.traverse(part => part.layers.set(1));
+        camera.layers.enable(1);
+      }
       if (!this.wheelMap) this.wheelMap = m.wheels.map(w => {
         let bi = 0, bd = Infinity;
         car.wheels.forEach((pw, i) => { const d = Math.hypot(pw.mount[0] - w.position.x * S, pw.mount[2] - w.position.z * S); if (d < bd) { bd = d; bi = i; } });
@@ -289,12 +297,26 @@
         if (w.spin) w.spin.rotation.x = -(pw ? pw.spin : 0);
       }
       const f = Q.rotate(car.q, [0, 0, -1]), up = Q.rotate(car.q, [0, 1, 0]);
-      const T = root.THREE;
+      let fov = 55;
       if (this.view === 'cockpit') {
-        const eye = V.add(car.pos, Q.rotate(car.q, [-0.3, 0.92, 0.25]));
+        // Frame the road through the exposed glass. The open car also needs
+        // horizontal room for the front wheels when the phone is upright.
+        const portrait = Math.max(0, Math.min(1, (1.45 - camera.aspect) / .95));
+        const wide = Math.max(0, Math.min(1, (camera.aspect - 1.8) / .7));
+        fov = formula ? 59 + 38 * portrait - 6 * wide : 60 + 24 * portrait - 7 * wide;
+        const horizon = formula ? .33 + .083 * portrait : .31 + .062 * portrait - .015 * wide;
+        const dip = (1 - 2 * horizon) * Math.tan(fov * Math.PI / 360);
+        const seat = formula ? [0, 1.23, .02] : [-.23, car.modelId === 'sprint' ? 1.5 : 1.38, .12];
+        const eye = V.add(car.pos, Q.rotate(car.q, seat));
+        // A driver keeps their gaze on the landing as the chassis pitches.
+        const tilt = Math.max(-.19, Math.min(.19, f[1] * .64));
+        const headUp = V.lerp([0, 1, 0], up, .75);
+        const heading = V.norm([f[0], tilt, f[2]]);
+        const lead = car.steer * Math.min(formula ? .16 : .41 + .17 * portrait, Math.max(0, car.kmh) / 140);
+        const gaze = V.madd(heading, V.cross(heading, headUp), lead);
         camera.position.set(...eye);
-        camera.up.set(...up);
-        camera.lookAt(...V.add(eye, f));
+        camera.up.set(...headUp);
+        camera.lookAt(...V.add(eye, V.madd(gaze, headUp, -dip)));
       } else if (this.view === 'chase') {
         // close behind and a little above, following the car's heading with only a slight lag
         const flat = Math.hypot(f[0], f[2]) > 0.2 ? V.norm([f[0], 0, f[2]]) : (this.chaseDir || [0, 0, -1]);
@@ -316,13 +338,12 @@
           this.tvCam = sorted.slice(0, 12).find(sees) || V.add(target, [12, 8, 12]);
         }
         camera.position.set(...this.tvCam); camera.up.set(0, 1, 0); camera.lookAt(...V.add(car.pos, [0, 0.8, 0]));
+        fov = Math.max(12, Math.min(55, 2 * Math.atan(6 / Math.max(1, V.len(V.sub(this.tvCam, car.pos)))) * 180 / Math.PI));
       } else {
         this.orbitA = (this.orbitA || 0) + dt * 0.25;
         camera.position.set(car.pos[0] + Math.cos(this.orbitA) * 16, car.pos[1] + 6, car.pos[2] + Math.sin(this.orbitA) * 16);
         camera.up.set(0, 1, 0); camera.lookAt(...car.pos);
       }
-      // zoom the TV camera so the car stays a readable size
-      const fov = this.view === 'tv' ? Math.max(12, Math.min(55, 2 * Math.atan(6 / Math.max(1, V.len(V.sub([camera.position.x, camera.position.y, camera.position.z], car.pos)))) * 180 / Math.PI)) : this.view === 'cockpit' ? 62 : 55;
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
       this.hud.update(this);
     }

@@ -1,135 +1,200 @@
-// Kupfergrat is an original closed circuit. Design distances are metres, with positive
-// z in the starting direction. The renderer and simulation both use the same road mesh.
+// Track coordinates are metres. Positive z points along the grid, mirrored once for Three.js.
 'use strict';
 (function (root) {
   const scale = 1 / root.StuntsPhysics.SCALE;
   const halfWidth = 8;
-  const points = [];
-  let x = 380, z = 320, heading = 0;
-  const origin = { x, z };
-
-  function straight(length, profile = () => [0, 0]) {
-    const steps = Math.ceil(length / 3);
-    for (let i = 0; i < steps; i++) {
-      const d = length * i / steps;
-      const [side, h] = profile(d);
-      points.push({ x: x + d * Math.sin(heading) + side * Math.cos(heading),
-        z: z + d * Math.cos(heading) - side * Math.sin(heading), h, curve: false });
-    }
-    x += length * Math.sin(heading);
-    z += length * Math.cos(heading);
-  }
-
-  function rightTurn(radius, bankDegrees = 0) {
-    const arc = Math.PI / 2;
-    const steps = Math.ceil(radius * arc / 3);
-    const cx = x + radius * Math.cos(heading), cz = z - radius * Math.sin(heading);
-    for (let i = 0; i < steps; i++) {
-      const t = i / steps, a = heading + arc * t;
-      // Thirty-metre transitions ease both the banking angle and its rate to zero at the joints.
-      const blend = Math.min(1, radius * arc * Math.min(t, 1 - t) / 30);
-      const bank = Math.tan(bankDegrees * Math.PI / 180) * blend * blend * (3 - 2 * blend);
-      points.push({ x: cx - radius * Math.cos(a), z: cz + radius * Math.sin(a),
-        h: halfWidth * bank, bank, curve: true });
-    }
-    heading += arc;
-    x = cx - radius * Math.cos(heading);
-    z = cz + radius * Math.sin(heading);
-  }
+  const origin = { x: 380, z: 320 };
 
   function hump(distance, start, span) {
     const t = (distance - start) / span;
     return t > 0 && t < 1 ? Math.sin(Math.PI * t) ** 2 : 0;
   }
 
-  straight(216, d => [0, 3.4 * hump(d, 90, 42)]);
-  rightTurn(48, 25);
-  straight(120);
-  rightTurn(48);
-  straight(216, d => [18 * hump(d, 50, 124), 0]);
-  rightTurn(48);
-  straight(120);
-  rightTurn(48);
-
-  points.forEach((p, i) => {
-    const prev = points[(i + points.length - 1) % points.length], next = points[(i + 1) % points.length];
-    const dx = next.x - prev.x, dz = next.z - prev.z, len = Math.hypot(dx, dz);
-    p.dx = dx / len;
-    p.dz = dz / len;
-  });
-
-  const shapes = Object.create(null), place = [];
-  function section(name, at, kind) {
-    const shape = { verts: [], prims: [] };
-    shapes[name] = shape;
-    place.push({ shape: name, x: at.x * scale, y: 0, z: at.z * scale, rot: 0, paint: 0, kind });
-    return function quad(a, b, c, d, color) {
-      const first = shape.verts.length;
-      for (const [px, py, pz] of [a, b, c, d]) shape.verts.push([(px - at.x) * scale, py * scale, (pz - at.z) * scale]);
-      shape.prims.push({ type: 4, idx: [first, first + 1, first + 2, first + 3], materials: [color] });
-    };
+  function ease(t) {
+    t = Math.min(1, Math.max(0, t));
+    return t * t * (3 - 2 * t);
   }
 
-  const roadHeight = (p, side) => p.h - side * (p.bank || 0);
-  const surface = (p, side, h = roadHeight(p, side)) => [p.x + side * p.dz, h, p.z - side * p.dx];
-  // Split at intervals for the geometry cache and trackside TV camera positions.
-  let quad;
-  points.forEach((p, i) => {
-    if (i % 12 === 0) quad = section('asphalt-' + i, p, 'track');
-    const next = points[(i + 1) % points.length];
-    const band = (left, right, color) =>
-      quad(surface(p, left), surface(p, right), surface(next, right), surface(next, left), color);
-    if (i === 0) {
-      for (let j = 0; j < 12; j++) band(-halfWidth + j * 16 / 12, -halfWidth + (j + 1) * 16 / 12, j % 2 ? '#20272f' : '#f6efdb');
-    } else {
-      const kerb = p.curve ? (i % 4 < 2 ? '#e5d6ba' : '#b95537') : '#9a795d';
-      band(-8, -7, kerb);
-      band(-7, -6.8, '#f2e7d4');
-      band(-6.8, -0.10, '#434c59');
-      band(-0.10, 0.10, i % 4 === 0 ? '#e3d8b8' : '#434c59');
-      band(0.10, 6.8, '#434c59');
-      band(6.8, 7, '#f2e7d4');
-      band(7, 8, kerb);
-    }
-    if (p.bank || next.bank) {
-      // The bank rises from its inside edge. A capped retaining wall follows the outside curb.
-      const outer = -halfWidth;
-      const h0 = roadHeight(p, outer), h1 = roadHeight(next, outer);
-      const cap0 = h0 + 1.4 * (p.bank || 0), cap1 = h1 + 1.4 * (next.bank || 0);
-      quad(surface(p, outer - .65, 0), surface(p, outer - .45, cap0),
-        surface(next, outer - .45, cap1), surface(next, outer - .65, 0), '#99735f');
-      quad(surface(p, outer, h0), surface(p, outer, cap0),
-        surface(next, outer, cap1), surface(next, outer, h1), '#e2c29f');
-      quad(surface(p, outer - .45, cap0), surface(p, outer, cap0),
-        surface(next, outer, cap1), surface(next, outer - .45, cap1), '#efdbc1');
-    } else if (p.h > 0.01 || next.h > 0.01) {
-      for (const side of [-halfWidth, halfWidth]) {
-        quad(surface(p, side, 0), surface(p, side), surface(next, side), surface(next, side, 0), '#ad6c4f');
+  function course(id, name, design) {
+    const points = [];
+    let { x, z } = origin;
+    let heading = 0, height = 0;
+
+    function straight(length, profile = () => [0, height]) {
+      const steps = Math.ceil(length / 3);
+      for (let i = 0; i < steps; i++) {
+        const d = length * i / steps;
+        const [side, h] = profile(d);
+        points.push({ x: x + d * Math.sin(heading) + side * Math.cos(heading),
+          z: z + d * Math.cos(heading) - side * Math.sin(heading), h, curve: 0, bank: 0 });
       }
+      x += length * Math.sin(heading);
+      z += length * Math.cos(heading);
+      height = profile(length)[1];
     }
+
+    function turn(radius, bankDegrees = 0, degrees = 90) {
+      const arc = degrees * Math.PI / 180, sign = Math.sign(arc);
+      const length = Math.abs(radius * arc);
+      const steps = Math.ceil(length / 3);
+      const cx = x + sign * radius * Math.cos(heading), cz = z - sign * radius * Math.sin(heading);
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps, a = heading + arc * t;
+        // The inner kerb stays on the terrain while the outer kerb rises into the banking.
+        const blend = ease(length * Math.min(t, 1 - t) / 30);
+        const bank = Math.tan(bankDegrees * Math.PI / 180) * blend;
+        points.push({ x: cx - sign * radius * Math.cos(a), z: cz + sign * radius * Math.sin(a),
+          h: height + halfWidth * bank, bank: sign * bank, curve: sign });
+      }
+      heading += arc;
+      x = cx - sign * radius * Math.cos(heading);
+      z = cz + sign * radius * Math.sin(heading);
+    }
+
+    design(straight, turn);
+    points.forEach((p, i) => {
+      const prev = points[(i + points.length - 1) % points.length], next = points[(i + 1) % points.length];
+      const dx = next.x - prev.x, dz = next.z - prev.z, len = Math.hypot(dx, dz);
+      p.dx = dx / len;
+      p.dz = dz / len;
+    });
+    const path = points.map(p => [p.x, p.h, -p.z]);
+    const checkpoints = [];
+    const gate = p => ({ x: p.x, y: p.h, z: -p.z, dx: p.dx, dz: -p.dz, halfWidth: halfWidth + 2 });
+    for (let i = 12; i < points.length - 6; i += 12) checkpoints.push(gate(points[i]));
+    checkpoints.push(gate(points[0]));
+    const start = { x: origin.x * scale, y: 0, z: (origin.z + 1.5) * scale, rot: 0,
+      tile: [Math.floor(origin.x * scale / 1024), Math.floor(origin.z * scale / 1024)] };
+
+    // The menu needs all the route lines. Build scenery and collision faces only for the chosen track.
+    let model;
+    function geometry() {
+      if (!model) {
+        const { shapes, place } = buildRoad(points, id);
+        root.StuntExScenery?.(shapes, place, path, id, points);
+        model = { shapes, layout: { place, start } };
+      }
+      return model;
+    }
+    return { id, name, path, checkpoints, horizon: 0, items: [],
+      get shapes() { return geometry().shapes; },
+      get layout() { return geometry().layout; } };
+  }
+
+  function buildRoad(points, id) {
+    const shapes = Object.create(null), place = [];
+    function section(name, at, kind) {
+      const shape = { verts: [], prims: [], roadUV: [] };
+      shapes[name] = shape;
+      place.push({ shape: name, x: at.x * scale, y: 0, z: at.z * scale, rot: 0, paint: 0, kind });
+      return function quad(a, b, c, d, color, strip) {
+        const first = shape.verts.length;
+        for (const [px, py, pz] of [a, b, c, d]) shape.verts.push([(px - at.x) * scale, py * scale, (pz - at.z) * scale]);
+        shape.prims.push({ type: 4, idx: [first, first + 1, first + 2, first + 3], materials: [color] });
+        // Match the two triangles emitted for a quad by StuntsAssets.geometry.
+        const [u0, u1, v0, v1] = strip || [0, 0, 0, 0];
+        shape.roadUV.push(u0,v0, u1,v0, u1,v1, u0,v0, u1,v1, u0,v1);
+      };
+    }
+
+    const roadHeight = (p, side) => p.h - side * p.bank;
+    const surface = (p, side, h = roadHeight(p, side)) => [p.x + side * p.dz, h, p.z - side * p.dx];
+    const runway = id === 'flugfeld', pass = id === 'sonnenpass', coast = id === 'nordkap';
+    const viaduct = pass || coast;
+    const asphalt = runway ? '#515963' : pass ? '#4a5361' : coast ? '#484e59' : '#485260';
+    const shoulder = runway ? '#bcbba7' : pass ? '#8b9484' : coast ? '#99b1bc' : '#bfa17e';
+    const paint = runway ? '#f2b633' : '#f7ecdb';
+    let quad;
+    points.forEach((p, i) => {
+      // Split at intervals for the geometry cache and trackside TV camera positions.
+      if (i % 12 === 0) quad = section('asphalt-' + i, p, 'track');
+      const next = points[(i + 1) % points.length];
+      const band = (left, right, color) =>
+        quad(surface(p, left), surface(p, right), surface(next, right), surface(next, left), color,
+          [.5 + left / 16, .5 + right / 16, i / 12, (i + 1) / 12]);
+      if (i === 0) {
+        for (let j = 0; j < 12; j++) band(-halfWidth + j * 16 / 12, -halfWidth + (j + 1) * 16 / 12, j % 2 ? '#20272f' : '#f6efdb');
+      } else {
+        const kerb = p.curve ? (i % 4 < 2 ? '#f6ead3' : '#e24531') : shoulder;
+        band(-8, -7, kerb);
+        band(-7, -6.8, '#f2e7d4');
+        band(-6.8, -.10, asphalt);
+        band(-.10, .10, i % 4 === 0 ? paint : asphalt);
+        band(.10, 6.8, asphalt);
+        band(6.8, 7, '#f2e7d4');
+        band(7, 8, kerb);
+      }
+      if (p.h > .01 || next.h > .01) {
+        for (const side of [-halfWidth, halfWidth]) {
+          const y0 = roadHeight(p, side), y1 = roadHeight(next, side);
+          const base = h => viaduct ? Math.max(0, h - 1.05) : 0;
+          if (y0 < .001 && y1 < .001) continue;
+          quad(surface(p, side, base(y0)), surface(p, side), surface(next, side), surface(next, side, base(y1)),
+            viaduct ? '#8e8782' : '#ab765c');
+        }
+      }
+    });
+    return { shapes, place };
+  }
+
+  const kupfergrat = course('kupfergrat', 'Kupfergrat', (straight, turn) => {
+    straight(216, d => [0, 3.4 * hump(d, 90, 42)]);
+    turn(48, 25);
+    straight(120);
+    turn(48);
+    straight(216, d => [18 * hump(d, 50, 124), 0]);
+    turn(48);
+    straight(120);
+    turn(48);
   });
 
-  // Outside posts mark the curves; amber posts mark the ramp approach.
-  points.forEach((p, i) => {
-    if (!(p.curve && i % 8 === 0) && i !== 27 && i !== 29) return;
-    const side = p.bank ? -halfWidth - .22 : -11, height = p.curve ? 1.3 : 2.3;
-    const foot = p.bank ? roadHeight(p, -halfWidth) + 1.4 * p.bank : 0;
-    const mark = section('post-' + i, p, 'scenery');
-    const board = (y0, y1, color, width) => mark(
-      surface(p, side - width, foot + y0), surface(p, side + width, foot + y0),
-      surface(p, side + width, foot + y1), surface(p, side - width, foot + y1), color);
-    board(0, height, '#443e41', 0.12);
-    board(height * .53, height, p.curve ? '#fff0c1' : '#ffa230', 0.45);
+  const sonnenpass = course('sonnenpass', 'Sonnenpass', (straight, turn) => {
+    straight(305, d => [0, 22 * ease((d - 58) / 184)]);
+    turn(58, 14);
+    straight(70);
+    turn(40);
+    straight(80, d => [0, 22 - 8 * ease(d / 80)]);
+    turn(40, 8, -90);
+    straight(85, d => [0, 14 * (1 - ease(d / 85))]);
+    turn(58, 18);
+    straight(145);
+    turn(58);
+    straight(235, d => [0, 2.8 * hump(d, 54, 46)]);
+    turn(58);
   });
 
-  const path = points.map(p => [p.x, p.h, -p.z]);
-  root.StuntExScenery?.(shapes, place, path);
-  const checkpoints = [];
-  const gate = p => ({ x: p.x, y: p.h, z: -p.z, dx: p.dx, dz: -p.dz, halfWidth: halfWidth + 2 });
-  for (let i = 12; i < points.length - 6; i += 12) checkpoints.push(gate(points[i]));
-  checkpoints.push(gate(points[0]));
-  const start = { x: origin.x * scale, y: 0, z: (origin.z + 1.5) * scale, rot: 0,
-    tile: [Math.floor(origin.x * scale / 1024), Math.floor(origin.z * scale / 1024)] };
-  root.StuntExTrack = { id: 'kupfergrat', name: 'Kupfergrat', shapes, path, checkpoints, horizon: 0,
-    items: [], layout: { place, start } };
+  const flugfeld = course('flugfeld', 'Flugfeld', (straight, turn) => {
+    const bend = 46, diagonal = 60, sweep = Math.PI / 4;
+    const inset = 2 * bend * (1 - Math.cos(sweep)) + diagonal * Math.sin(sweep);
+    const depth = 2 * bend * Math.sin(sweep) + diagonal * Math.cos(sweep);
+    straight(380, d => [0, 3.5 * hump(d, 96, 48) + 4.5 * hump(d, 223, 64)]);
+    turn(99, 22, 180);
+    straight(110);
+    turn(bend, 9, 45);
+    straight(diagonal);
+    turn(bend, 9, -45);
+    straight(270 - depth);
+    turn((198 - inset) / 2, 15, 180);
+  });
+
+  const nordkap = course('nordkap', 'Nordkap', (straight, turn) => {
+    // Both diagonals of the inlet have the same length, so their lateral offsets cancel.
+    const coast = 404, bend = 53, diagonal = 115;
+    const south = coast + 80 - bend - Math.SQRT2 * (2 * bend + diagonal);
+    straight(coast, d => [0, 12 * ease((d - 72) / 116)]);
+    turn(80, 16);
+    straight(130);
+    turn(bend, 19, 135);
+    straight(diagonal, d => [0, 12 - 6 * ease(d / diagonal)]);
+    turn(bend, 13, -90);
+    straight(diagonal, d => [0, 6 - 6 * ease(d / diagonal)]);
+    turn(bend, 7, 45);
+    straight(south);
+    turn(65);
+    straight(133, d => [0, 3.2 * hump(d, 40, 54)]);
+    turn(65, 12);
+  });
+
+  root.StuntExTracks = { kupfergrat, sonnenpass, flugfeld, nordkap };
+  root.StuntExTrack = kupfergrat;
 })(globalThis);

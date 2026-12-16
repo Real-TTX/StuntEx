@@ -1,10 +1,24 @@
 .stuntex-cockpit {
+  --shell: #cf4626;
+  --shell-shadow: #67251c;
+  --shell-light: #ff9160;
+  --lamp: #ffc571;
   position: absolute;
   inset: auto 0 0;
-  height: min(34%, 39vw, 350px);
+  height: min(25%, 42vw, 360px);
   pointer-events: none;
   overflow: hidden;
 }
+.stuntex-cockpit[data-model="sprint"] {
+  --shell: #26877f;
+  --shell-shadow: #15413f;
+  --shell-light: #79ded1;
+  --lamp: #88f2cc;
+}
+.stuntex-cockpit[data-model="formula"] { height: min(27%, 39vw, 330px); }
+.cockpit-view:has([data-model="formula"])::before,
+.cockpit-view:has([data-model="formula"])::after,
+.stuntex-cockpit[data-model="formula"] ~ .rear-mirror::before { display: none; }
 .stuntex-cockpit[hidden] { display: none; }
 .stuntex-cockpit svg {
   display: block;
@@ -12,11 +26,68 @@
   height: 100%;
   font-family: Barlow, "Segoe UI", Arial, sans-serif;
 }
+
+/* The sloped pillars only frame the glass at the outer edges of the screen. */
+.cockpit-view::before,
+.cockpit-view::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: 0;
+  bottom: 21%;
+  width: min(5.4vw, 110px);
+  background: linear-gradient(101deg, #0d1116 12%, #34393d 26%, #171a1f 53%, #101316 65%, #232829 74%, #767472);
+  clip-path: polygon(0 0, 98% 0, 93% 5%, 10% 62%, 0 100%);
+}
+.cockpit-view::before { left: 0; z-index: 1; }
+.cockpit-view::after { right: 0; transform: scaleX(-1); }
+.cockpit-view .top { z-index: 2; }
+.cockpit-view .instruments { z-index: 2; }
+.cockpit-view .map-docked ~ .instruments {
+  inset: auto auto calc(var(--pedal-space, 0px) + var(--route-base)) var(--route-center);
+  transform: translateX(-50%);
+}
+.cockpit-view .map-docked ~ .instruments .map {
+  padding: 5px 10px;
+  border: 2px solid #141819;
+  border-radius: 6px;
+  background: linear-gradient(168deg, #253337 32%, #1a292e 33%, #11181c);
+  box-shadow: inset 0 0 4px #000c, 0 0 0 2px #4e5455, 0 0 0 5px #12191d, 0 2px 0 5px #6c6d66, 0 8px 8px #111a;
+}
+.map-docked ~ .instruments .map canvas {
+  width: var(--route-size);
+  height: auto;
+  margin: auto;
+}
+.map-docked ~ .instruments .map-legend {
+  padding-top: 3px;
+  margin-top: 2px;
+}
+
+.rear-mirror { display: none; }
+.cockpit-view .rear-mirror {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+  border-radius: 6px 6px 11px 11px;
+  background: linear-gradient(165deg, #ffefce27, #e1faff0d 44%, #243b4d13 45%, #10335227);
+  box-shadow: inset 0 0 1px 2px #191c1e, 0 0 0 4px #0f1418, 0 1px 0 5px #545658, 0 2px 0 6px #0e0e0e, 0 7px 8px #0005;
+}
+.rear-mirror::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 45%;
+  width: 10%;
+  height: 100%;
+  background: linear-gradient(90deg, #16191c, #44464b 15%, #161a1c 76%, #0c0f13);
+}
+
 @media (any-pointer: coarse), (max-width: 680px) {
+  .cockpit-view { --pedal-space: calc(54px + max(6px, env(safe-area-inset-bottom))); }
   .stuntex-cockpit {
-    --pedal-space: calc(54px + max(6px, env(safe-area-inset-bottom)));
     bottom: var(--pedal-space);
-    height: min(32%, 43vw, 265px);
+    height: min(30%, 37vw, 265px);
     overflow: visible;
   }
   .stuntex-cockpit::after {
@@ -27,4 +98,16 @@
     background: linear-gradient(#1b2225, #101416);
     border-top: 1px solid #44494a;
   }
+  .cockpit-view::before, .cockpit-view::after { width: 3vw; }
+}
+@media (any-pointer: coarse) and (min-width: 640px) and (max-height: 540px),
+       (min-width: 640px) and (max-width: 680px) and (max-height: 540px) {
+  .cockpit-view { --pedal-space: 0px; }
+  .cockpit-view .stuntex-cockpit { height: min(30%, 17vw); }
+  .cockpit-view .map-docked ~ .instruments .map { padding-inline: 8px; }
+  .map-docked ~ .instruments .map-legend { font-size: 7px; }
+  .cockpit-view .stuntex-cockpit::after { display: none; }
+  .cockpit-view .touch { z-index: 3; }
+  .cockpit-view #shift-controls { position: absolute; left: 0; bottom: 53px; }
+  .cockpit-view .flash { bottom: 36%; }
 }

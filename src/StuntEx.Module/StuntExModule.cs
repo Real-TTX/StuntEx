@@ -11,7 +11,7 @@ public sealed class StuntExModule : IGameModule
     public GameInfo Info { get; } = new(
         "stuntex",
         "StuntEx",
-        "Fahre Stuntkurse im HD-Cockpit und baue im Streckeneditor deine eigene Strecke.",
+        "Fahre im offenen Formelwagen oder Sportwagen gegen vier Rivalen. Baue eigene Stuntkurse im Editor.",
         typeof(StuntExModule).Assembly.GetName().Version!.ToString(3),
         Protocol: 1,
         MinClient: null,

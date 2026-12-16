@@ -1,8 +1,16 @@
-// Trackside models for Kupfergrat. Dimensions are metres; the shape format uses
+// Trackside models for the circuits. Dimensions are metres; the shape format uses
 // left-handed track units and the renderer places each model relative to its origin.
 'use strict';
-globalThis.StuntExScenery = function (shapes, placements, path) {
+globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
   const scale = 1 / StuntsPhysics.SCALE;
+  const pass = id === 'sonnenpass', runway = id === 'flugfeld', coast = id === 'nordkap';
+  const accent = pass ? '#16827b' : runway ? '#eb8228' : coast ? '#2184bd' : '#dc4833';
+  const dark = '#26323d', ivory = '#fff5db';
+  let seed = 71945;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
 
   function model(name) {
     const shape = shapes[name] = { verts: [], prims: [] };
@@ -19,11 +27,25 @@ globalThis.StuntExScenery = function (shapes, placements, path) {
       face([[r,y,f],[r,y,b],[r,t,b],[r,t,f]], side);
       face([[l,t,f],[r,t,f],[r,t,b],[l,t,b]], color);
     }
-    return { face, box };
+    // Octagonal poles, lamp housings and spectators share the enclosing model's draw call.
+    function column(x, y, z, bottom, top, height, color, sides = 8) {
+      const ring = (radius, h) => Array.from({ length: sides }, (_, i) => {
+        const a = i * 2 * Math.PI / sides;
+        return [x + radius * Math.cos(a), h, z + radius * Math.sin(a)];
+      });
+      const base = ring(bottom, y), cap = ring(top, y + height);
+      for (let i = 0; i < sides; i++) {
+        const j = (i + 1) % sides;
+        if (top) face([base[i], base[j], cap[j], cap[i]], color);
+        else face([base[i], base[j], cap[i]], color);
+      }
+      if (top) face(cap, color);
+    }
+    return { face, box, column };
   }
 
-  function place(name, x, z, rotation = 0) {
-    placements.push({ shape: name, x: x * scale, y: 0, z: z * scale, rot: rotation, paint: 0, kind: 'fence' });
+  function place(name, x, z, rotation = 0, height = 0) {
+    placements.push({ shape: name, x: x * scale, y: height * scale, z: z * scale, rot: rotation, paint: 0, kind: 'fence' });
   }
 
   const gantry = model('starting-arch');
@@ -40,14 +62,83 @@ globalThis.StuntExScenery = function (shapes, placements, path) {
     }
   }
   const stand = model('terrace');
-  const seats = ['#d5a976', '#cb7147', '#d2a470', '#c77249'];
-  for (let tier = 0; tier < seats.length; tier++) {
-    stand.box(tier * 1.25, 0, 0, 1.25, .6 + .65 * tier, 19, '#977c6b', '#645761');
-    stand.box(tier * 1.25, .6 + .65 * tier, 0, 1.25, .16, 19.2, seats[tier]);
+  const shirts = ['#546688', '#f4c769', '#ce4d42', '#298d82', '#f0d7b4', '#453846', '#6a819b'];
+  for (let tier = 0; tier < 4; tier++) {
+    const x = tier * 1.15, y = .56 + .7 * tier;
+    stand.box(x, 0, 0, 1.15, y, 19, '#8e8482', '#4c4a4b');
+    stand.box(x, y, 0, 1.15, .12, 19.2, '#c6c1ab');
+    for (let seat = 0; seat < 22; seat++) {
+      const z = (seat - 10.5) * .83;
+      stand.box(x + .24, y + .14, z, .45, .4, .58, accent);
+      if (random() < .18) continue;
+      const shoulders = y + .86 + random() * .18;
+      const shirt = shirts[Math.floor(random() * shirts.length)];
+      const skin = random() > .5 ? '#d79768' : '#9d624b';
+      stand.box(x - .19, y + .34, z, .43, .22, .37, '#333f56');
+      stand.box(x, y + .52, z, .33, shoulders - y - .38, .47, shirt);
+      stand.column(x - .03, shoulders + .14, z, .12, .16, .26, skin, 5);
+      stand.column(x - .03, shoulders + .33, z, .17, .11, .13, random() > .4 ? '#3d332f' : ivory, 5);
+      if (random() < .16) stand.box(x - .06, shoulders - .03, z + .22, .09, .55, .1, skin);
+    }
   }
-  for (const z of [-8.8, 0, 8.8]) stand.box(4.2, 0, z, .22, 5.6, .22, '#565361');
-  stand.box(2.0, 5.55, 0, 5.1, .28, 20, '#ead2a2', '#a76443');
+  for (const z of [-8.8, 0, 8.8]) {
+    stand.box(4.2, 0, z, .24, 5.85, .24, dark);
+    stand.box(1.7, 5.55, z, 5.1, .23, .26, dark);
+  }
+  stand.box(1.7, 5.76, 0, 5.8, .26, 20, '#ead2a2', '#a76443');
+  stand.box(-1.18, 5.39, 0, .14, .61, 20, accent);
+  const pits = model('pit-wall');
+  pits.box(0, 0, 0, 10, 4.65, 27, '#b1aca4', '#817f79');
+  pits.box(0, 4.65, 0, 10.6, .35, 27.5, dark);
+  pits.box(-1, 5, 0, 8, 2.95, 24.7, '#c2b9a2');
+  pits.box(-1, 5.7, 0, 8.08, 1.75, 24.78, '#395364', '#45616d');
+  pits.box(-1, 7.95, 0, 9.4, .3, 26, accent);
+  for (let j = -4; j <= 4; j++) pits.box(3.08, 5.62, j * 2.92, .17, 1.88, .14, '#d7cdb5');
+  for (let bay = -2; bay <= 2; bay++) {
+    const z = bay * 5.25;
+    pits.box(5.04, .03, z, .07, 3.86, 4.95, '#23262e');
+    pits.box(5.13, 3.84, z, .27, .61, 5.06, accent);
+    for (let k = 0; k < 5; k++) pits.box(5.12, 2.4 + k * .27, z, .12, .24, 4.83, '#8f999b');
+    pits.box(5.58, 0, z + 1.8, 1.17, .93, .71, accent);
+    for (let j = 0; j < 3; j++) pits.column(5.8, .22 * j, z - 1.8, .43, .43, .205, '#292932');
+  }
+  pits.box(-3, 8, -8, .13, 5.3, .13, dark);
+  pits.box(-3, 13.27, -8, .25, .28, .25, accent);
 
+  // The illuminated timing bridge stands beyond the grid, leaving the forward sight line clear.
+  const gate = model('timing-bridge');
+  gate.box(0, 5.9, 0, 20.6, 2.16, 1.45, dark);
+  gate.box(0, 5.82, 0, 21, .14, 1.7, ivory);
+  gate.box(0, 8, 0, 21, .25, 1.7, accent);
+  for (const side of [-1, 1]) {
+    const x = side * 9.65;
+    gate.box(x, 0, 0, 1.42, 1.05, 2, '#ccc4a8');
+    for (const z of [-.54, .54]) {
+      for (const offset of [-.44, .44]) gate.box(x + offset, 1.02, z, .17, 4.92, .18, dark);
+      for (let i = 0; i < 6; i++) {
+        const y = 1.04 + .8 * i, width = i % 2 ? .4 : -.4;
+        gate.face([[x-width,y,z],[x-width,y+.19,z],[x+width,y+.83,z],[x+width,y+.64,z]], '#bcc2bf');
+      }
+    }
+    for (let i = 0; i < 3; i++) gate.box(x, 1.2 + i * .42, 0, 1.08, .39, 1.35, i === 1 ? ivory : accent);
+    for (let i = 0; i < 6; i++) {
+      const bx = side * (6.32 + .63 * i);
+      for (let j = 0; j < 3; j++) gate.box(bx, 6.03 + j * .63, -.765, .64, .635, .095, (i+j)%2 ? ivory : dark);
+    }
+  }
+  const flag = model('flag');
+  flag.column(0, 0, 0, .092, .053, 6.8, '#bfc3ad', 5);
+  for (let i = 0; i < 4; i++) {
+    const a = i * .37, b = a + .37, z = t => Math.sin(4 * t) * .21 + t * .25;
+    flag.face([[a,3.8,z(a)],[b,3.8+b*.3,z(b)],[b,6.65-b*.23,z(b)],[a,6.65-a*.23,z(a)]],
+      i === 2 ? ivory : accent);
+  }
+  const floodlight = model('floodlight');
+  floodlight.column(0, 0, 0, .22, .12, 11.6, '#545457');
+  floodlight.box(0, 10.72, 0, 3.7, 1.9, .35, dark);
+  for (let i = -2; i <= 2; i++) {
+    for (const y of [10.87, 11.71]) floodlight.box(i * .7, y, -.21, .62, .7, .14, '#ffefc0');
+  }
   function tint(rgb, factor) {
     return '#' + rgb.map(c => Math.round(Math.min(255, c * factor)).toString(16).padStart(2, '0')).join('');
   }
@@ -56,7 +147,10 @@ globalThis.StuntExScenery = function (shapes, placements, path) {
   // darker bands, while vertical fractures break individual faces at different depths.
   function mesa(name, radius, height, phase) {
     const rock = model(name);
-    const sandstone = [184, 119, 87], shale = [150, 88, 68], silt = [213, 160, 113], top = [227, 181, 133];
+    const sandstone = pass || coast ? [129, 125, 117] : [184, 119, 87];
+    const shale = pass || coast ? [102, 99, 99] : [150, 88, 68];
+    const silt = pass || coast ? [163, 165, 159] : [213, 160, 113];
+    const top = pass || coast ? [101, 135, 85] : [227, 181, 133];
     const beds = [
       [0, 1.10, sandstone], [.11, .87, sandstone], [.23, .79, shale], [.255, .84, silt],
       [.295, .80, sandstone], [.43, .76, sandstone], [.49, .69, shale], [.515, .72, silt],
@@ -103,29 +197,360 @@ globalThis.StuntExScenery = function (shapes, placements, path) {
       rock.face(ribs.at(-1), tint(silt, .99));
     }
   }
-  mesa('sandstone-stack', 13, 24, .12);
-  mesa('sandstone-bluff', 28, 17, .49);
-
   const [x, , worldZ] = path[0], z = -worldZ;
   place('starting-arch', x, z);
-  place('terrace', x + 17, z + 29);
-  place('terrace', x + 17, z + 52);
-  for (const [dx, dz, shape, rotation] of [
-    [-39, 68, 'sandstone-stack', 12], [-66, 94, 'sandstone-bluff', 53],
-    [61, 190, 'sandstone-bluff', 0], [83, 203, 'sandstone-stack', 0],
-    [144, 328, 'sandstone-bluff', 193], [176, 339, 'sandstone-stack', 115],
-    [288, 80, 'sandstone-stack', 23], [275, -34, 'sandstone-bluff', 201],
-    [109, -97, 'sandstone-stack', 152], [85, -98, 'sandstone-bluff', 92],
-  ]) place(shape, x + dx, z + dz, rotation);
+  place('timing-bridge', x, z + 36);
+  place('terrace', x + 16, z + 22);
+  place('terrace', x + 16, z + 44);
+  place('pit-wall', x - 20, z + 29);
+  place('floodlight', x - 12, z + 51, 52);
+  place('floodlight', x + 22, z + 56, -88);
+  for (const offset of [14, 24, 45, 59, 71]) {
+    place('flag', x + 11.6, z + offset, -38);
+    place('flag', x - 11.6, z + offset, 460);
+  }
+
+  if (coast) {
+    const stone = '#738489', red = '#df4938', lamp = '#ffe299';
+    const shore = model('islands');
+    // The main headland carries the grid and the return leg. Small skerries break up the horizon.
+    function island(cx, cz, rx, rz, height, cap, rugged = false) {
+      const count = 24;
+      const outline = Array.from({ length: count }, (_, i) => {
+        const a = i * Math.PI * 2 / count, radius = .94 + .14 * random();
+        return [rx * radius * Math.cos(a), rz * radius * Math.sin(a)];
+      });
+      const ring = (w, h) => outline.map(([u, v]) => [cx + w * u, h, cz + w * v]);
+      const rings = [ring(1.16,-.6), ring(1.11,-.086), ring(1.06,-.061), ring(1,height)];
+      if (rugged) {
+        rings[3] = ring(.91, height * .74);
+        rings.push(ring(.87,height * .81),ring(.81,height));
+        for (let k = 0; k < count; k++) {
+          const dy = height * (.15 * Math.cos(k * Math.PI / 4) + .09 * Math.sin(k * 1.57));
+          for (const tier of [3,4,5]) rings[tier][k][1] += dy;
+        }
+      }
+      const rim = rings.at(-1);
+      for (let i = 0; i < count; i++) {
+        const j = (i + 1) % count;
+        const side = i % 3 ? '#7c8784' : '#646f72';
+        const colors = [ivory,'#d7c79f',height > 0 ? side : '#afa985','#b6ad93','#7b896f'];
+        for (let k = 0; k < rings.length - 1; k++) {
+          const a = rings[k], b = rings[k+1];
+          shore.face([a[i],a[j],b[j],b[i]], colors[k]);
+        }
+        shore.face([[cx,height,cz],rim[i],rim[j]], cap);
+      }
+      if (rugged) {
+        for (const [dx,dz] of [[-12,-6],[2,1],[14,-7]]) {
+          const u = cx + dx, v = cz + dz, eave = height + 5.3;
+          shore.box(u,height - 2,v,9,7.3,7,ivory,'#cec6b6');
+          for (const sign of [-1,1]) {
+            const edge = v + 3.9 * sign;
+            shore.face([[u-5,eave,edge],[u+5,eave,edge],[u+5,eave+3,v],[u-5,eave+3,v]], '#aa4b35');
+            const gable = u + 4.5 * sign;
+            shore.face([[gable,eave,v-3.5],[gable,eave,v+3.5],[gable,eave+3,v]], ivory);
+          }
+          for (const offset of [-2.4,2.4]) shore.box(u+offset,height+1.6,v,1.35,2.21,7.12,dark);
+          shore.box(u+2.7,eave,v,.89,4.35,.9,stone);
+        }
+      }
+    }
+    island(136, 21, 223, 149, -.046, '#93a772');
+    island(61, 260, 74, 82, 2, '#749465');
+    island(-32, 164, 17, 16, 2.4, '#a0af76');
+    island(300, 437, 22, 24, 2.4, '#a0af76');
+    for (const [u,v] of [[-156,348],[64,593],[292,660],[463,394],[390,162],[71,332],[-148,115]]) {
+      island(u,v,38 + random()*30,29 + random()*37,5 + random()*10,'#719164',true);
+    }
+    place('islands', x, z);
+
+    const lighthouse = model('lighthouse');
+    lighthouse.column(0,2.4,0,9,7,3,stone);
+    for (let tier = 0; tier < 5; tier++) {
+      const radius = 5.85 - tier * .51;
+      lighthouse.column(0,5.4+tier*6,0,radius,radius-.51,6,tier % 2 ? red : ivory,10);
+      for (const side of [-1,1]) {
+        lighthouse.box(0,7+tier*6,side*(radius-.24),1.04,2,.56,dark);
+        lighthouse.box(side*(radius-.24),7+tier*6,0,.56,2,1.04,dark);
+      }
+    }
+    lighthouse.column(0,35.4,0,3.55,5,1.45,dark,10);
+    lighthouse.column(0,36.85,0,5,5,.62,red,10);
+    lighthouse.column(0,37.47,0,3,3,5,lamp,10);
+    lighthouse.column(0,42.47,0,4,.63,2.9,red,10);
+    lighthouse.column(0,45.37,0,.22,.11,3.48,dark);
+    for (let k = 0; k < 10; k++) {
+      const a = Math.PI * k / 5;
+      lighthouse.column(3*Math.sin(a),37.47,3*Math.cos(a),.16,.16,5,dark,5);
+    }
+    place('lighthouse', x - 32, z + 164);
+    place('lighthouse', x + 300, z + 437);
+    const boat = model('sailboat');
+    for (const side of [-1,1]) {
+      boat.face([[-8,-.25,side],[8,-.25,side],[10,2,side*1.35],[-9,2,side*1.35]], ivory);
+      boat.face([[-8.75,1,1.36*side],[9,1,1.36*side],[9.4,1.46,1.36*side],[-8.9,1.46,1.36*side]], accent);
+    }
+    boat.box(-1.7,1.7,0,6.12,1.62,2.75,ivory);
+    boat.column(0,1.3,0,.18,.1,19,dark);
+    boat.face([[-8,4,0],[-.4,4,0],[-.4,20,0]], ivory);
+    boat.face([[9.5,2.5,0],[.5,4,0],[.5,17.4,0]], '#e55c3b');
+    boat.face([[-6,8,.015],[-.4,8,.015],[-.4,9,.015],[-5.5,9,.015]], accent);
+    for (const [u,v,a] of [[-57,288,94],[-17,479,306],[190,548,38],[343,290,-99],[233,214,178],[61,178,45]]) {
+      place('sailboat', x + u, z + v, a);
+    }
+
+    // Open-sided gallery on the first viaduct. Make the roof and ocean-facing columns
+    // a separate mesh so spectator cameras outside can see through the structure.
+    const gallery = model('rock-gallery');
+    gallery.box(10.8,1.75,258,3.4,20.2,90,'#696e72','#56616b');
+    gallery.box(.8,21,258,23.2,2.85,91,'#b3b8b2',stone);
+    gallery.face([[-10.8,21,212.5],[-10.8,21,303.5],[12.4,21,303.5],[12.4,21,212.5]], '#454f5e');
+    for (let bay = 0; bay <= 10; bay++) {
+      const u = 213 + 9 * bay;
+      for (const side of [-1,1]) {
+        const px = side*9.38;
+        gallery.box(px,1,u,1.37,19.99,1.44,'#adb4b5','#828e96');
+        gallery.box(px,11.75,u,1.53,1.68,1.55,accent);
+        gallery.box(px,13.43,u,1.53,.39,1.55,ivory);
+        gallery.box(side*6.93,19.94,u,.44,.49,2.95,lamp);
+        gallery.face([[px,17.1,u],[px,20.46,u],[side*5.91,20.46,u]], '#8b969c');
+      }
+      gallery.box(0,20.39,u,20,.61,1.44,stone);
+      gallery.face([[-10,20.39,u-.72],[10,20.39,u-.72],[10,20.39,u+.72],[-10,20.39,u+.72]], '#78858b');
+    }
+    gallery.box(0,21.82,212.28,23.27,.87,.61,accent);
+    mesa('chalk-cliff', 26, 34, .57);
+    for (let bay = 0; bay < 5; bay++) {
+      const u = 221 + bay * 18;
+      gallery.column(34,2,u,23,12,22 + random()*16,stone,8);
+      gallery.column(10.2,23.85,u,14,7,1.5 + random()*4,'#71876b',8);
+      if (bay % 2 === 0) place('chalk-cliff', x + 47, z + u, bay * 108, 2);
+    }
+    place('rock-gallery', x, z);
+  } else if (runway) {
+    const hangar = model('hangar');
+    hangar.box(0, 0, 0, 28, 12, 39, '#bcc2c4', '#dad9c5');
+    for (const side of [-1, 1]) {
+      const fx = side * 14.1;
+      hangar.face([[fx,12,-19.5],[fx,12,19.5],[fx,16,0]], '#c7cac9');
+      hangar.box(fx, 0, 0, .3, 10.1, 32, '#434c51');
+      for (let i = -4; i <= 4; i++) {
+        hangar.box(fx * 1.014, 0, i * 3.67, .21, 10, .22, '#868a8b');
+        hangar.box(fx * 1.014, 6.7, i * 3.67, .24, 1.65, 3.25, '#6d8690');
+      }
+      hangar.face([[-15,11.9,20 * side],[15,11.9,20 * side],[15,16.3,0],[-15,16.3,0]], '#879497');
+    }
+    hangar.box(0, 10.65, 0, 28.9, .88, 39.5, accent);
+    for (const distance of [111, 176, 245]) place('hangar', x - 40, z + distance);
+
+    // Parked low-wing sport planes on the apron, with a glazed canopy and striped wingtips.
+    const plane = model('sport-plane');
+    const red = '#d94531', glass = '#477283';
+    const fuselage = [[-4,.14],[-1.3,.52],[1.2,.6],[2.65,.45],[2.94,.1]];
+    const section = ([u, r]) => Array.from({ length: 10 }, (_, i) =>
+      [u,1.34 + Math.sin(i * Math.PI / 5) * r,Math.cos(i * Math.PI / 5) * r]);
+    for (let k = 1; k < fuselage.length; k++) {
+      const a = section(fuselage[k-1]), b = section(fuselage[k]);
+      for (let i = 0; i < 10; i++) {
+        const j = (i+1) % 10;
+        plane.face([a[i],a[j],b[j],b[i]], k === 4 || i === 0 || i === 4 ? red : ivory);
+      }
+    }
+    plane.face([[-4,1.4,0],[-4.25,2.95,0],[-3.67,2.95,0],[-2.64,1.4,0]], red);
+    plane.box(-3.52,1.38,0,1.02,.08,3.8,ivory);
+    plane.box(2.71,0,0,.065,2.72,.1,dark);
+    plane.face([[.77,2.43,-.43],[.77,2.43,.43],[1.64,1.46,.43],[1.64,1.46,-.43]], glass);
+    plane.face([[-.65,2.43,.43],[-.65,2.43,-.43],[-1.8,1.46,-.43],[-1.8,1.46,.43]], glass);
+    for (const side of [-1,1]) {
+      const outer = 5.85 * side, v = side * .43;
+      plane.face([[-1.8,1.46,v],[-.65,2.43,v],[.77,2.43,v],[1.64,1.46,v]], glass);
+      plane.face([[-.84,1,0],[1.29,1,0],[.9,1.38,outer],[-.19,1.38,outer]], ivory);
+      plane.face([[1.29,1,0],[1.29,.87,0],[.9,1.29,outer],[.9,1.38,outer]], red);
+      plane.box(.35,1.33,outer,1.1,.09,.65,red);
+      plane.box(.52,.3,side * 1.21,.09,.69,.1,dark);
+      plane.column(.52,0,side * 1.21,.25,.25,.39,dark);
+      plane.box(0,1.69,v * 1.02,.08,.74,.07,ivory);
+    }
+    plane.box(.06,2.42,0,1.43,.07,.92,ivory);
+    plane.box(-3.3,.23,0,.07,1.09,.07,dark);
+    plane.column(-3.3,0,0,.18,.18,.26,dark);
+    place('sport-plane', x - 19, z + 108, -64);
+    place('sport-plane', x - 19, z + 187, 80);
+    place('sport-plane', x + 23, z + 237, 426);
+
+    const tower = model('tower');
+    tower.box(0, 0, 0, 7.8, 24, 8, '#d6d4c3', '#a7aaa6');
+    tower.box(0, 22.8, 0, 12, 1.5, 12, dark);
+    tower.box(0, 24.3, 0, 10.8, 4.65, 10.8, '#486170');
+    tower.box(0, 28.95, 0, 12.2, 1, 12.2, '#ddd7bc');
+    for (const side of [-1, 1]) for (let i = -2; i <= 2; i++) {
+      tower.box(i * 2.67, 24.3, side * 5.41, .15, 4.7, .14, dark);
+      tower.box(side * 5.41, 24.3, i * 2.67, .15, 4.7, .14, dark);
+    }
+    tower.column(0, 29.95, 0, 2.4, 1.7, 2.5, ivory);
+    tower.column(0, 32, 0, .2, .06, 7, dark);
+    tower.column(0, 39, 0, .29, .29, .38, accent);
+    for (let i = 0; i < 3; i++) tower.box(0, 15 + i * 2.75, 0, 7.95, 1.36, 8.15, accent);
+    place('tower', x + 43, z + 149);
+    const wind = model('windsock');
+    wind.column(0, 0, 0, .12, .078, 8, dark, 6);
+    for (let i = 0; i < 6; i++) {
+      const ring = k => Array.from({length: 8}, (_, j) =>
+        [k * .78, 8 - k * .2 + (.75 - k * .066) * Math.sin(j * Math.PI / 4), (.75 - k * .066) * Math.cos(j * Math.PI / 4)]);
+      const a = ring(i), b = ring(i + 1);
+      for (let j = 0; j < 8; j++) wind.face([a[j], b[j], b[(j+1)%8], a[(j+1)%8]], i%2 ? ivory : '#f05426');
+    }
+    place('windsock', x + 14, z + 94);
+    place('windsock', x + 15, z + 212);
+    place('windsock', x + 176, z + 279);
+    place('windsock', x + 97, z + 409);
+
+    // The rotors share one geometry. Their local origin is the centre of the hub.
+    const mast = model('wind-mast'), rotor = model('wind-rotor');
+    mast.column(0,0,0,2.1,1.12,49,ivory);
+    mast.column(0,6,0,2.08,2,2.5,'#ca4a32');
+    mast.box(0,48,-.4,3.8,3.2,6.6,ivory);
+    mast.box(0,49.19,-.4,3.9,.49,6.7,'#ca4a32');
+    rotor.box(0,-1.34,-3.96,2.68,2.68,2.2,'#e3e7e8');
+    for (let k = 0; k < 3; k++) {
+      const a = k * 2 * Math.PI / 3;
+      const point = (r,w) => [r * Math.sin(a) + w * Math.cos(a),r * Math.cos(a) - w * Math.sin(a),-4.1];
+      rotor.face([point(0,-.52),point(0,.52),point(5,1.45),point(5,-1.15)], ivory);
+      rotor.face([point(5,-1.15),point(5,1.45),point(23,.06),point(23,-1.13)], ivory);
+      rotor.face([point(23,-1.13),point(23,.06),point(28,-.85),point(28,-1.44)], '#e04732');
+    }
+    for (const [u,v] of [[-107,337],[-43,428],[40,556],[164,573],[305,444]]) {
+      place('wind-mast', x + u, z + v, 49);
+      place('wind-rotor', x + u, z + v, 49, 49.6);
+    }
+  } else {
+    mesa('sandstone-stack', 13, 24, .12);
+    mesa('sandstone-bluff', 28, 17, .49);
+    const formations = pass ? [
+      [-43, 76], [-61, 110], [-49, 172], [-55, 238], [43, 264], [81, 265],
+      [136, 408], [178, 412], [333, 349], [376, 302], [402, 104], [412, 66],
+      [255, 53], [295, 64], [210, -110], [245, -106], [72, -3], [98, 21],
+    ] : [
+      [-39, 68], [-66, 94], [61, 190], [83, 203], [144, 328], [176, 339],
+      [288, 80], [275, -34], [109, -97], [85, -98], [88, 76], [136, 85],
+    ];
+    formations.forEach(([dx, dz], i) => place(i%2 ? 'sandstone-bluff' : 'sandstone-stack', x + dx, z + dz, i * 137));
+
+    if (!pass) {
+      const balloon = model('balloon');
+      balloon.box(0,0,0,2.8,2,2.8,'#87512b');
+      balloon.box(0,1.75,0,3.14,.42,3.14,'#dcab63');
+      for (const u of [-1.25,1.25]) for (const v of [-1.25,1.25]) {
+        balloon.column(u,2,v,.093,.093,4.2,dark,5);
+      }
+      const sections = [[5.6,2.4],[8,3],[16,8.75],[22,10.1],[27,9.3],[30,7.1],[32,3.9],[32.5,0]];
+      const ring = ([h,r],k) => [r * Math.sin(k*Math.PI/8),h,r * Math.cos(k*Math.PI/8)];
+      const colors = ['#d73335','#ff8823','#ffc854',ivory,'#3774a0','#1e476a',ivory,'#ffc554'];
+      for (let j = 1; j < sections.length; j++) for (let k = 0; k < 16; k++) {
+        const low = sections[j-1], high = sections[j];
+        const face = [ring(low,k),ring(low,k+1),ring(high,k+1)];
+        if (high[1] > 0) face.push(ring(high,k));
+        balloon.face(face, j === 1 ? dark : j === 4 ? ivory : colors[k%8]);
+      }
+      place('balloon', x + 61, z + 314, 0, 21);
+      place('balloon', x + 327, z + 130, 77, 42);
+      place('balloon', x - 183, z - 5, 194, 31);
+    }
+  }
+
+  // This entire ribbon is a single static mesh. The bridge piers, guard rails and
+  // curve signs align with the same banked road sections as the collision model.
+  const barriers = model('track-furniture');
+  function at(p, offset, rise, lead = 0) {
+    return [p.x - x + p.dz * offset + p.dx * lead,
+      p.h - p.bank * offset + rise, p.z - z - p.dx * offset + p.dz * lead];
+  }
+  function chevron(p, side, sign) {
+    const position = (dx, height) => at(p, side + dx, height);
+    for (const dx of [-.73, .73]) {
+      barriers.face([position(dx-.06,0),position(dx+.06,0),position(dx+.06,1.12),position(dx-.06,1.12)], dark);
+    }
+    barriers.face([position(-1.28,1.12),position(1.28,1.12),position(1.28,2.93),position(-1.28,2.93)], '#ffc353');
+    for (const dir of [-1, 1]) {
+      const arrow = (dx, h) => at(p, side + sign * dx, h, -.04);
+      barriers.face([arrow(-.78,2.02+dir*.74),arrow(0,2.02+dir*.74),arrow(.86,2.02),arrow(.07,2.02)], dark);
+    }
+  }
+  points.forEach((p, i) => {
+    const q = points[(i+1) % points.length];
+    const elevation = p.h - 8 * Math.abs(p.bank);
+    if ((pass || coast) && elevation > 1 && i % 6 === 0) {
+      barriers.box(p.x-x, 0, p.z-z, 2.45, elevation-.6, 2.45, '#a39280', '#827261');
+      barriers.box(p.x-x, elevation-1.6, p.z-z, 5, 1.11, 5, '#ab9b88');
+    }
+    for (const sign of [-1, 1]) {
+      const shoulder = sign * 8;
+      const wall = (low, high, color) => barriers.face([at(p,shoulder,low),at(q,shoulder,low),at(q,shoulder,high),at(p,shoulder,high)], color);
+      if (i < 25 || ((pass || coast) && (elevation > .15 || q.h > .15))) {
+        wall(0, .66, i % 8 < 4 ? ivory : accent);
+        wall(.66, .75, dark);
+        barriers.face([at(p,shoulder,.75),at(p,shoulder+.32*sign,.75),at(q,shoulder+.32*sign,.75),at(q,shoulder,.75)], '#f7ecdb');
+      } else if (p.curve === -sign || (p.h > .4 && !p.curve)) {
+        const rail = i % 4 === 0 ? '#e5c4a4' : '#9d9c97';
+        wall(.4, .54, rail);
+        wall(.54, .62, '#62686a');
+        wall(.62, .77, rail);
+        if (i % 2 === 0) {
+          const [px, py, pz] = at(p, shoulder + sign * .14, 0);
+          barriers.box(px, py, pz, .13, .84, .13, dark);
+        }
+      }
+    }
+    if (p.curve && i % 9 === 0) chevron(p, -p.curve * 8.22, p.curve);
+  });
+
+  place('track-furniture', x, z);
+  if (pass) {
+    // Both cable cars cross above the viaduct on separate parallel cables.
+    const cable = model('cableway'), cabin = model('cabin');
+    for (const u of [-91,91]) {
+      cable.column(u,0,0,2.1,1.08,42,dark);
+      cable.box(u,41.4,0,2.5,1.43,12.5,'#c14734');
+      cable.box(u,42.82,0,2.91,.28,12.6,ivory);
+    }
+    for (const v of [-5,5]) cable.box(0,42,v,182,.18,.18,dark);
+    cabin.box(0,-5.24,0,7.88,1.34,3.8,'#e94f32');
+    cabin.box(0,-3.9,0,7.73,2.26,3.66,'#305167');
+    cabin.box(0,-1.64,0,8.13,.37,4.07,ivory);
+    cabin.box(0,-1.27,0,.32,1.35,.42,dark);
+    for (let k = -2; k <= 2; k++) cabin.box(k * 1.88,-3.91,0,.145,2.31,3.71,'#ec6a49');
+    place('cableway', x, z + 260);
+    for (const v of [-5,5]) place('cabin', x, z + 260 + v, 0, 42);
+
+    // Conifer thickets at different distances give the raised roadway parallax.
+    const forest = model('pine-groves');
+    function pine(cx, cz, size) {
+      forest.column(cx, 0, cz, size * .028, size * .018, size * .43, '#594733', 5);
+      const shades = random() < .5 ? ['#344f44','#466953','#608068'] : ['#304e4d','#395e5b','#497268'];
+      for (let tier = 0; tier < 3; tier++) {
+        const base = size * (.19 + tier * .2);
+        forest.column(cx, base, cz, size * (.24 - .04 * tier), 0, size * (.47 - tier * .03), shades[tier], 7);
+      }
+    }
+    for (let i = 0; i < path.length; i += 4) {
+      const p = points[i];
+      if (i < 25) continue;
+      const sign = random() < .5 ? 1 : -1;
+      for (let j = 0; j < 4; j++) {
+        const [px, , pz] = at(p, sign * (17 + random() * 37), 0, (random() - .5) * 15);
+        if (points.some(q => Math.hypot(q.x - x - px, q.z - z - pz) < 14)) continue;
+        pine(px, pz, 4.5 + random() * 12);
+      }
+    }
+    place('pine-groves', x, z);
+  }
+
+  if (coast) return;
 
   // Gravel and saltbush share one mesh for the whole course. All dimensions below
   // are metres relative to the starting arch; the foliage never enters the road.
   const shoulder = model('shoulder-details');
-  let seed = 71945;
-  function random() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  }
   function stone(cx, cz, size) {
     const phase = random() * Math.PI * 2, base = [], rim = [];
     for (let i = 0; i < 6; i++) {
@@ -134,7 +559,7 @@ globalThis.StuntExScenery = function (shapes, placements, path) {
       base.push([cx + dx, -.04, cz + dz]);
       rim.push([cx + dx * .68, size * (.35 + random() * .28), cz + dz * .68]);
     }
-    const color = random() < .5 ? [159, 121, 93] : [182, 146, 104];
+    const color = pass ? [122, 129, 105] : random() < .5 ? [159, 121, 93] : [182, 146, 104];
     for (let i = 0; i < 6; i++) {
       const j = (i + 1) % 6;
       shoulder.face([base[i], base[j], rim[j], rim[i]], tint(color, .90 + .12 * Math.cos(phase + i)));
@@ -165,6 +590,7 @@ globalThis.StuntExScenery = function (shapes, placements, path) {
     const side = i < 24 ? -1 : random() < .5 ? -1 : 1;
     const offset = side * (13 + random() * 5);
     const cx = p[0] - x + offset * dz / len, cz = -p[2] - z - offset * dx / len;
+    if (runway && i < 114) continue;
     stone(cx, cz, .32 + random() * .55);
     stone(cx + dx / len * 1.2, cz + dz / len * 1.2, .15 + random() * .25);
     if (random() < .65) shrub(cx + dx / len * 2.6, cz + dz / len * 2.6, .65 + random() * .55);

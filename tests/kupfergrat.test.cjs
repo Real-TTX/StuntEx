@@ -37,7 +37,8 @@ test('free driving starts immediately and can pass the finish repeatedly without
 });
 
 for (const [id, track] of [
-  ['apex', StuntExTrack], ['sprint', StuntExTrack], ['sprint', StuntExCustomTrack.build(StuntExCustomTrack.template())]
+  ...[...Object.values(StuntExTracks), StuntExCustomTrack.build(StuntExCustomTrack.template())]
+    .flatMap(track => ['apex', 'sprint', 'formula'].map(id => [id, track])),
 ]) test(id + ' finishes ' + track.name, async t => {
   const game = await loadRace(id, 'auto', track);
   const path = track.path;

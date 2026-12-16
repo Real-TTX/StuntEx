@@ -3,56 +3,80 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#141b1d">
-  <title>StuntEx · Hauptmenü</title>
+  <meta name="theme-color" content="#111a27">
+  <title>StuntEx · Boxengasse</title>
   <link rel="icon" href="portal/icon.svg" type="image/svg+xml">
-  <link rel="preload" as="image" href="portal/garage.webp">
+  <link rel="preload" as="image" href="portal/pitlane.webp">
+  <link rel="preload" as="image" href="portal/juri.webp">
+  <link rel="preload" as="image" href="portal/kupfergrat.webp">
+  <link rel="preload" as="image" href="portal/sonnenpass.webp">
+  <link rel="preload" as="image" href="portal/flugfeld.webp">
+  <link rel="preload" as="image" href="portal/nordkap.webp">
   <link rel="stylesheet" href="garage.css">
+  <script defer src="vendor/three/three.min.js"></script>
   <script defer src="math.js"></script>
   <script defer src="physics.js"></script>
+  <script defer src="car-model.js"></script>
   <script defer src="free-track.js"></script>
   <script defer src="track-editor-data.js"></script>
+  <script defer src="rivals.js"></script>
+  <script defer src="showroom.js"></script>
   <script defer src="garage.js"></script>
 </head>
 <body>
   <main>
-    <div class="game-menu">
-      <header class="masthead">
-        <h1>Stunt<span>Ex</span></h1>
-        <a class="portal" href="../">‹ MatGame</a>
+    <div class="paddock">
+      <header>
+        <a class="utility back" href="../"><i class="chevron left"></i>MatGame</a>
+        <h1 aria-label="StuntEx"><span>Stunt</span><em>Ex</em></h1>
+        <div class="tools">
+          <a class="utility" id="editor" href="editor"><i class="pencil"></i>Streckeneditor</a>
+          <button type="button" class="utility" id="fullscreen" aria-label="Vollbild" title="Vollbild"><i class="corners"></i></button>
+        </div>
       </header>
-      <form class="setup" action="fahren" method="get" aria-label="Startaufstellung">
-        <div class="deck">
-          <div class="actions">
-            <button type="submit" class="launch" aria-label="Losfahren – Zeitfahren">
-              <strong>Losfahren</strong><small>Zeitfahren</small><span aria-hidden="true">▶</span>
-            </button>
-            <button name="mode" value="free" type="submit">
-              <strong>Freie Fahrt</strong><small>Sprünge üben, ohne Zeitwertung</small><span aria-hidden="true">›</span>
-            </button>
-            <a id="editor" href="editor">
-              <strong>Streckeneditor</strong><small>Eigene Kurse bauen und testen</small><span aria-hidden="true">›</span>
-            </a>
-          </div>
-          <div class="options">
-            <label>Fahrzeug<select name="car"><option value="apex">Apex GT</option><option value="sprint">Sprint RS</option></select></label>
-            <label>Getriebe<select name="gear"><option value="auto">Automatik</option><option value="manual">Handschaltung</option></select></label>
-            <label>Strecke<select name="track"><option value="kupfergrat">Kupfergrat</option></select></label>
-          </div>
-        </div>
-        <div class="preview">
-          <img class="garage-art" src="portal/garage.webp" alt="">
-          <figure class="briefing">
-            <canvas id="preview-map" width="216" height="120" aria-label="Streckenkarte"></canvas>
-            <figcaption aria-live="polite">
-              <h2 id="course-name">Kupfergrat</h2>
-              <span id="course-length"></span>
-              <span class="record">Bestzeit <b id="course-record">–</b></span>
-            </figcaption>
-          </figure>
-        </div>
+      <canvas id="car-view" aria-label="3D-Fahrzeugansicht, zum Drehen ziehen"></canvas>
+      <p class="graphics-error" role="status" hidden>Aktiviere WebGL für die 3D-Ansicht und die Rennen.</p>
+      <div class="car-switch">
+        <button id="prev" type="button" aria-label="Vorheriges Fahrzeug"><i class="chevron left"></i></button>
+        <button id="car" type="button" aria-haspopup="dialog"><strong id="car-name">Apex GT</strong></button>
+        <button id="next" type="button" aria-label="Nächstes Fahrzeug"><i class="chevron"></i></button>
+      </div>
+    </div>
+    <div class="dashboard">
+      <div class="modes" role="group" aria-label="Spielmodus">
+        <button type="button" data-mode="duel" aria-pressed="true">Duell</button>
+        <button type="button" data-mode="time" aria-pressed="false">Zeitfahren</button>
+        <button type="button" data-mode="free" aria-pressed="false">Freie Fahrt</button>
+      </div>
+      <form class="deck" action="fahren" method="get" aria-label="Startaufstellung">
+        <input type="hidden" name="car" value="apex">
+        <input type="hidden" name="track" value="kupfergrat">
+        <input type="hidden" name="gear" value="auto">
+        <input type="hidden" name="mode" value="duel">
+        <input type="hidden" name="rival" value="nico">
+        <button class="control" id="rival" type="button" aria-haspopup="dialog">
+          <span class="portrait" data-driver="nico"></span>
+          <span class="readout"><small>Gegner</small><strong>Nico Brandt</strong><span>Mittel</span></span>
+          <i class="chevron"></i>
+        </button>
+        <button class="control" id="course" type="button" aria-haspopup="dialog">
+          <canvas width="246" height="180" id="preview-map" aria-hidden="true"></canvas>
+          <span class="readout"><small>Strecke</small><strong id="course-name">Kupfergrat</strong><span id="course-length"></span></span>
+          <i class="chevron"></i>
+        </button>
+        <button class="control" id="gear" type="button" aria-haspopup="dialog">
+          <span class="shift-icon" aria-hidden="true"><i></i></span>
+          <span class="readout"><small>Getriebe</small><strong>Automatik</strong><span>5 Gänge</span></span>
+          <i class="chevron"></i>
+        </button>
+        <button class="launch" type="submit"><strong>Losfahren</strong><span class="arrows" aria-hidden="true"></span></button>
       </form>
     </div>
+    <dialog aria-labelledby="picker-title">
+      <div class="head"><h2 id="picker-title"></h2><button class="close" type="button" aria-label="Schließen">×</button></div>
+      <div id="choices"></div>
+      <a class="edit-link" href="editor" hidden>Zum Streckeneditor <i class="chevron"></i></a>
+    </dialog>
   </main>
 </body>
 </html>

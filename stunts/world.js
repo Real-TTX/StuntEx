@@ -85,6 +85,9 @@
     }
     // A car model: body plus four wheel pivots that can steer and spin
     carModel(car, paint) {
+      if (root.StuntExCarModel && ['apex', 'sprint', 'formula'].includes(car.id)) {
+        return root.StuntExCarModel(car, this.scene.environment);
+      }
       const THREE = T();
       const geo = this.A.geometry(car.shape, paint, { splitWheels: true, lift: 0.08 });
       const root3 = new THREE.Group();

@@ -2,8 +2,8 @@
 
 (() => {
   // A repeatable patch of aggregate. Mipmaps filter the fine grain towards the horizon.
-  function surfaceTexture(gravel) {
-    const side = 256;
+  function surfaceTexture(gravel, worn = false) {
+    const side = worn ? 768 : 256;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = side;
     const context = canvas.getContext('2d');
@@ -24,11 +24,174 @@
         context.fillRect(x, y - .7, size * .7, .7);
       }
     }
+    if (worn) {
+      // Wear follows the local road direction, including turns and banked corners.
+      for (let i = 0; i < 1800; i++) {
+        const col = random() * side;
+        context.fillStyle = random() > .5 ? '#31374011' : '#f9f4d810';
+        context.fillRect(col, random() * side, random() * 2.5, 6 + random() * 68);
+      }
+      for (const lane of [.22, .31, .45, .55, .69, .78]) {
+        const x = lane * side, spread = side * .054;
+        const rubber = context.createLinearGradient(x-spread, 0, x+spread, 0);
+        rubber.addColorStop(0, '#24263100');
+        rubber.addColorStop(.5, '#2426313e');
+        rubber.addColorStop(1, '#24263100');
+        context.fillStyle = rubber;
+        context.fillRect(x-spread, 0, 2 * spread, side);
+      }
+      for (const seam of [.18, .82]) {
+        context.fillStyle = '#171a251c';
+        context.fillRect(seam * side, 0, 2.5, side);
+        context.fillStyle = '#fff7dc20';
+        context.fillRect(seam * side + 3, 0, 1, side);
+      }
+    }
     const texture = new THREE.CanvasTexture(canvas);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     return texture;
   }
 
+  // Light streaks are baked once and moved together, using the existing ground draw call.
+  function waterTexture() {
+    const canvas = document.createElement('canvas');
+    const size = canvas.width = canvas.height = 512;
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#247ead';
+    c.fillRect(0,0,size,size);
+    let seed = 8543;
+    const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+    for (let i = 0; i < 2200; i++) {
+      const x = random() * size, y = random() * size, r = 2 + random() * 33;
+      c.fillStyle = i % 12 === 0 ? '#defff891' : i % 3 ? '#86e1de41' : '#194d923a';
+      for (const shift of [0, x < 42 ? size : -size]) {
+        c.beginPath();
+        c.ellipse(x + shift, y, r, 1 + .055 * r, -.075, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }
+
+  // Cylindrical panorama. The airfield has a low, open horizon, the pass several layers of peaks.
+  function mountainSky(alpine, coast) {
+    const canvas = document.createElement('canvas');
+    const width = canvas.width = 4096, height = canvas.height = 1024;
+    const c = canvas.getContext('2d');
+    const sky = c.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, alpine ? '#294f7a' : '#3767a1');
+    sky.addColorStop(.69, alpine ? '#80b4d2' : '#91c9ef');
+    sky.addColorStop(.93, coast ? '#bdebf4' : alpine ? '#fae2bf' : '#ffe3b5');
+    sky.addColorStop(1, coast ? '#e2f5fc' : '#fff0d4');
+    c.fillStyle = sky;
+    c.fillRect(0, 0, width, height);
+    let seed = 472;
+    function random() {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    }
+    for (let cloud = 0; cloud < 210; cloud++) {
+      const x = random() * width, y = 245 + random() * 540;
+      const r = 30 + random() * 129;
+      c.fillStyle = 'rgba(255,244,221,' + (.02 + .12 * random()) + ')';
+      for (const offset of [-width, 0, width]) {
+        c.beginPath();
+        c.ellipse(x + offset, y, r, r * .16, -.09, 0, 2 * Math.PI);
+        c.fill();
+      }
+    }
+    const palettes = coast ? ['#b0cfd6','#92b6bc','#709ba5'] :
+      alpine ? ['#9ea9b7','#6c8196','#526972','#415959'] : ['#b2b4c1','#989caf','#857c89'];
+    palettes.forEach((color, layer) => {
+      const count = 24 + layer * 9;
+      const base = (alpine ? 831 : 937) + layer * (alpine ? 40 : 23);
+      const relief = (alpine ? 237 : 61) - layer * (alpine ? 38 : 17);
+      function facet(x, y, points, fill) {
+        c.beginPath();
+        c.moveTo(x, y);
+        for (const [px, py] of points) c.lineTo(px, py);
+        c.closePath();
+        c.fillStyle = fill;
+        c.fill();
+      }
+      for (let j = 0; j < count; j++) {
+        const centre = (j + random()) / count * width;
+        const top = base - (.36 + .64 * random()) * relief;
+        const w = width / count * (.9 + random());
+        for (const x of [centre, centre - width, centre + width]) {
+          facet(x, top, [[x-w*.44, top+relief*.29],[x-w*.67,top+relief*.38],[x-w*2,height],[x+w*2,height],
+             [x+w*.57,top+relief*.51],[x+w*.25,top+relief*.21]], color);
+          facet(x, top, [[x-w*.17, top+relief*.4],[x-w*.31,height],[x+w*1.6,height],[x+w*.45,top+relief*.55]], '#27384933');
+          if (alpine && layer < 2) {
+            facet(x, top, [[x-w*.28,top+relief*.19],[x-w*.08,top+relief*.12],
+              [x-w*.11,top+relief*.27],[x+w*.018,top+relief*.132],[x+w*.224,top+relief*.19]], '#ebe9dc');
+          }
+        }
+      }
+    });
+    if (alpine || coast) {
+      // Feather the foothills into the matching ground fog below the viaduct.
+      const mist = c.createLinearGradient(0, .89 * height, 0, .987 * height);
+      mist.addColorStop(0, coast ? '#a4d4e500' : '#b9c9d100');
+      mist.addColorStop(1, coast ? '#a4d4e5' : '#b9c9d1');
+      c.fillStyle = mist;
+      c.fillRect(0, .89 * height, width, .11 * height);
+    }
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return map;
+  }
+
+  function buildBridgeSign(track) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 168;
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#202932';
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = 'italic 900 126px Arial, sans-serif';
+    c.fillStyle = '#fff3d4';
+    c.fillText(track.name.toUpperCase(), 512, 88, 902);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const geometry = new THREE.PlaneGeometry(11.9, 1.94);
+    const sign = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture }));
+    const [x, , z] = track.path[0];
+    sign.position.set(x, 6.98, z - 35.22);
+    return sign;
+  }
+
+  // Starting boxes are paint, so driving over a stripe never affects the suspension.
+  function gridLines(track) {
+    const positions = [];
+    function box(x0, z0, x1, z1) {
+      positions.push(x0,0,z0, x1,0,z0, x1,0,z1, x0,0,z0, x1,0,z1, x0,0,z1);
+    }
+    for (const side of [-1,1]) {
+      for (const d of [8, 21, 34]) {
+        const x = side * 3.47, z = -d;
+        box(x - 1.65, z, x + 1.65, z + .18);
+        for (const edge of [-1.65, 1.48]) box(x + edge, z, x + edge + .17, z + 1.6);
+      }
+      if (track.id === 'flugfeld') {
+        for (let k = 0; k < 5; k++) box(side * (1.2 + k * 1.04), -71, side * (1.8 + k * 1.04), -58);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    const marks = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+      color: 0xfff0ce, side: THREE.DoubleSide, transparent: true, opacity: .8,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false
+    }));
+    const [x, , z] = track.path[0];
+    marks.position.set(x, .033, z);
+    return marks;
+  }
   window.StuntExWorld = class StuntExWorld extends StuntsWorld {
     constructor(assets, renderer) {
       super(assets, renderer);
@@ -42,8 +205,8 @@
       this.sun.shadow.mapSize.set(1024, 1024);
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      const asphalt = surfaceTexture(false);
-      this.gravel = surfaceTexture(true);
+      const asphalt = surfaceTexture(false, !!assets.shapes['asphalt-0']?.roadUV);
+      this.gravel = assets.track.id === 'nordkap' ? waterTexture() : surfaceTexture(true);
       const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       asphalt.anisotropy = this.gravel.anisotropy = anisotropy;
       this.asphalt = new THREE.MeshLambertMaterial({ map: asphalt, vertexColors: true, side: THREE.DoubleSide });
@@ -51,16 +214,20 @@
 
     buildHorizon() {
       const material = new THREE.MeshBasicMaterial({ color: 0xfffcf8, side: THREE.BackSide, depthWrite: false, fog: false });
-      const panorama = new THREE.TextureLoader().load('portal/canyon.webp', texture => {
+      const alpine = this.A.track.id === 'sonnenpass';
+      const coast = this.A.track.id === 'nordkap';
+      const openSky = alpine || coast || this.A.track.id === 'flugfeld';
+      const panorama = openSky ? mountainSky(alpine, coast) : new THREE.TextureLoader().load('portal/canyon.webp', texture => {
         texture.wrapS = THREE.MirroredRepeatWrapping;
         texture.repeat.x = 2;
         material.map = texture;
         material.needsUpdate = true;
         this.horizonMesh.visible = true;
       });
+      if (openSky) material.map = panorama;
       panorama.anisotropy = 4;
       this.horizonMesh = new THREE.Mesh(new THREE.CylinderGeometry(3400, 3400, 2650, 96, 1, true), material);
-      this.horizonMesh.visible = false;
+      this.horizonMesh.visible = openSky;
       this.horizonMesh.frustumCulled = false;
       this.horizonMesh.renderOrder = -3;
       this.scene.add(this.horizonMesh);
@@ -69,14 +236,48 @@
 
     buildTrack(track) {
       const layout = super.buildTrack(track);
-      this.scene.fog = new THREE.Fog(0xe4b18a, 440, 1900);
+      const mountain = track.id === 'sonnenpass', runway = track.id === 'flugfeld', coast = track.id === 'nordkap';
+      this.scene.fog = coast ? new THREE.Fog(0xa4d4e5, 158, 615) :
+        new THREE.Fog(mountain ? 0xb9c8ce : 0xe4b18a, mountain ? 208 : 425, mountain ? 820 : 1750);
+      if (mountain || runway || coast) {
+        this.hemi.color.setHex(0xf6faff);
+        this.sun.color.setHex(0xffefd2);
+        this.hemi.groundColor.setHex(0xb9bbad);
+      }
+      if (layout.place.some(p => p.shape === 'timing-bridge')) {
+        this.scene.add(buildBridgeSign(track), gridLines(track));
+      }
+      this.gallery = null;
+      this.sea = coast ? this.gravel : null;
+      this.animated = [];
+      this.elapsed = 0;
+      this.lastFrame = performance.now();
       let n = 0;
       for (const p of layout.place) {
         if (!this.A.shapes[p.shape]) continue;
         const group = this.track.children[n++];
+        if (p.shape === 'rock-gallery') this.gallery = group;
+        if (p.shape === 'wind-rotor') {
+          const phase = n * 1.45;
+          this.animated.push(t => { group.children[0].rotation.z = phase + t * 1.27; });
+        }
+        if (p.shape === 'balloon') {
+          const phase = n * 2.8;
+          this.animated.push(t => {
+            group.position.x = p.x + 23 * Math.sin(phase + t * .037) / this.scale;
+            group.position.y = p.y + 3 * Math.sin(phase + t * .17) / this.scale;
+          });
+        }
+        if (p.shape === 'cabin') {
+          const direction = n % 2 ? 1 : -1;
+          this.animated.push(t => { group.position.x = p.x + direction * 83 * Math.sin(.47 + t * .11) / this.scale; });
+        }
         if (p.kind !== 'track') continue;
         const mesh = group.children[0], geometry = mesh.geometry;
-        if (!geometry.getAttribute('uv')) {
+        const roadUV = this.A.shapes[p.shape].roadUV;
+        if (roadUV) {
+          geometry.setAttribute('uv', new THREE.Float32BufferAttribute(roadUV, 2));
+        } else if (!geometry.getAttribute('uv')) {
           const positions = geometry.getAttribute('position');
           const uv = new Float32Array(positions.count * 2);
           for (let v = 0; v < positions.count; v++) {
@@ -89,15 +290,28 @@
         mesh.castShadow = false;
       }
       const ground = this.track.children.find(child => child.userData.ground);
-      this.gravel.repeat.setScalar(400000 * this.scale / 4);
+      this.gravel.repeat.setScalar(400000 * this.scale / (coast ? 42 : 4));
+      if (coast) ground.position.y = -.163 / this.scale;
       ground.material.dispose();
-      ground.material = new THREE.MeshLambertMaterial({ color: 0xdfaf79, map: this.gravel, depthWrite: false });
+      const terrain = coast ? 0xffffff : mountain ? 0x859964 : runway ? 0xb8a578 : 0xdfaf79;
+      ground.material = new THREE.MeshLambertMaterial({ color: terrain, map: this.gravel, depthWrite: false });
       ground.receiveShadow = true;
       return layout;
     }
 
     followCamera(camera) {
       const p = camera.position;
+      const now = performance.now();
+      this.elapsed += Math.min(.05, (now - this.lastFrame) / 1000);
+      this.lastFrame = now;
+      for (const move of this.animated) move(this.elapsed);
+      if (this.sea) {
+        this.sea.offset.x = this.elapsed * .011 % 1;
+        const [x, , z] = this.A.track.path[0];
+        const inside = Math.abs(p.x - x) < 8.7 && p.y < 20.25;
+        const outside = Math.abs(p.x - x) > 31 || z - p.z < 192 || z - p.z > 324;
+        this.gallery.visible = inside || outside;
+      }
       this.horizonMesh.position.set(p.x, p.y + 1280, p.z);
       this.sun.target.position.copy(p);
       this.sun.position.set(p.x - 54, p.y + 74, p.z + 38);

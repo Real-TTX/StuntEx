@@ -1,4 +1,4 @@
-// The two cars and their desert backdrop are drawn here in metres and pixels.
+// Car specifications and the desert backdrop, in metres and pixels.
 'use strict';
 (function (root) {
   const scale = root.StuntsPhysics.SCALE;
@@ -180,6 +180,28 @@
     } };
   }
 
+  function makeFormula() {
+    // The F6's separate open-wheel model uses the same hubs, with Z mirrored.
+    const wheels = [];
+    for (const z of [-1.44, 1.60]) for (const side of [-1, 1]) {
+      wheels.push([side * .85, .265, z].map(n => n / scale * 64));
+    }
+    // The high-revving engine reaches peak torque around 7600 rpm and holds
+    // most of it through the last shift. Table spacing matches the road cars.
+    const torque = Array.from({ length: 86 }, (_, i) => {
+      const revs = i * 128 / 10800;
+      return 26 + 30 * Math.sin(Math.PI * Math.min(1, revs) * .71);
+    });
+    return { id: 'formula', name: 'Vektor F6', spec: {
+      wheels, mass: 18.4, grip: 368, braking: 316, aeroResistance: 32,
+      idleRpm: 1800, maxRpm: 10800, upshiftRpm: 10050, downshiftRpm: 8400,
+      numGears: 6, gearRatio: [0, 38500, 26700, 19800, 15200, 12000, 10000],
+      finalDrive: 4.55, sequential: true, shiftTime: .075, tractionControl: true, loadTransfer: true,
+      radius: .33, springRate: 68000, damping: 5400, cogHeight: .26, downforce: 2.15,
+      torque, surfaceGrip: [0, 298, 176, 90, 124]
+    } };
+  }
+
   class StuntExAssets extends root.StuntsAssets {
     load(track = root.StuntExTrack) {
       this.geoCache = new Map();
@@ -189,7 +211,10 @@
       return this;
     }
     loadTrack() { return this.track; }
-    loadCar(id) { return id === 'sprint' ? makeSprint() : makeCar(); }
+    loadCar(id) {
+      if (id === 'formula') return makeFormula();
+      return id === 'sprint' ? makeSprint() : makeCar();
+    }
     loadHorizon() { return this.horizon; }
     loadDash() { return null; }
     // Road markings share edges with the asphalt, and body trim has its own depth.

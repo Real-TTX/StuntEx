@@ -64,10 +64,14 @@
         mount: [w[0] / 64 * SCALE, 0.42, -w[2] / 64 * SCALE], front: w[2] > 0, rear: w[2] < 0,
         comp: 0, prevComp: 0, spin: 0, steer: 0, contact: null, slip: 0, load: 0,
       }));
-      this.radius = 0.22; this.rest = 0.3; this.k = 52000; this.c = 4800;
-      this.cog = [0, 0.38, 0];
+      const axles = this.wheels.map(w => w.mount[2]);
+      this.wheelbase = Math.max(...axles) - Math.min(...axles);
+      this.radius = spec.radius ?? .22;
+      this.rest = spec.radius ? .52 - this.radius : .3; // preserve unloaded contact height
+      this.k = spec.springRate ?? 52000; this.c = spec.damping ?? 4800;
+      this.cog = [0, spec.cogHeight ?? .38, 0];
       this.gearRatios = spec.gearRatio.slice(1, 1 + spec.numGears).map(g => g / 10000);
-      this.finalDrive = 2.9;
+      this.finalDrive = spec.finalDrive ?? 2.9;
       this.torqueScale = 7.8;                 // simd torque table to newton-metres
       this.mu = 0.55 + spec.grip / 256 * 0.6;
       this.drag = 0.016 * spec.aeroResistance;
@@ -88,8 +92,12 @@
       if (!this.manual || (direction !== 1 && direction !== -1)) return;
       const next = Math.max(-1, Math.min(this.gearRatios.length, this.gear + direction));
       if (next === this.gear || (next === -1 && this.speed > 1.5) || (next === 1 && this.speed < -1.5)) return;
+      if (this.spec.sequential && direction < 0 && next > 0) {
+        const wheelRpm = Math.abs(this.speed) / this.radius * 60 / (2 * Math.PI);
+        if (wheelRpm * this.gearRatios[next - 1] * this.finalDrive > this.spec.maxRpm) return;
+      }
       this.gear = next;
-      this.shiftTimer = 0.15;
+      this.shiftTimer = this.spec.shiftTime ?? .15;
     }
     torqueAt(rpm) {
       const t = this.spec.torque, f = rpm / 128, i = Math.floor(f);
@@ -104,7 +112,15 @@
       this.speed = vLong;
       // steering: quicker at low speed, gentler at high speed
       const maxSteer = 0.62 / (1 + Math.abs(vLong) / 22);
-      const target = inp.steer * maxSteer;
+      let target = inp.steer * maxSteer;
+      if (this.spec.tractionControl) {
+        // Full keyboard lock follows the tightest stable radius at this
+        // speed. Smaller steering corrections keep their original response.
+        const v2 = vLong * vLong;
+        const lateral = this.mu * this.spec.surfaceGrip[1] / 256 * (G + this.spec.downforce * v2 / this.mass);
+        const limit = Math.atan2(this.wheelbase * lateral, v2);
+        target = Math.max(-limit, Math.min(limit, target));
+      }
       this.steer += Math.max(-dt * 2.6, Math.min(dt * 2.6, target - this.steer));
 
       // automatic gearbox using the car's own shift points
@@ -122,8 +138,8 @@
       } else this.rpm = Math.max(this.spec.idleRpm, wheelRpm * ratio * this.finalDrive);
       if (this.shiftTimer > 0) this.shiftTimer -= dt;
       else if (!this.manual && this.gear > 0) {
-        if (this.rpm > this.spec.upshiftRpm && this.gear < this.gearRatios.length) { this.gear++; this.shiftTimer = 0.18; }
-        else if (this.rpm < this.spec.downshiftRpm * 0.62 && this.gear > 1) { this.gear--; this.shiftTimer = 0.12; }
+        if (this.rpm > this.spec.upshiftRpm && this.gear < this.gearRatios.length) { this.gear++; this.shiftTimer = this.spec.shiftTime ?? .18; }
+        else if (this.rpm < this.spec.downshiftRpm * 0.62 && this.gear > 1) { this.gear--; this.shiftTimer = this.spec.shiftTime ?? .12; }
       }
       const limiter = this.rpm >= this.spec.maxRpm ? 0 : 1;
       const engineT = this.torqueAt(Math.min(this.rpm, this.spec.maxRpm)) * this.torqueScale * limiter;
@@ -131,8 +147,9 @@
       const driveF = engineT * ratio * this.finalDrive / this.radius * 0.85 * throttle * (this.gear === -1 ? -1 : 1);
 
       let F = [0, -G * this.mass, 0], Tq = [0, 0, 0], grounded = 0;
-      const applyAt = (f, p) => { F = V.add(F, f); Tq = V.add(Tq, V.cross(V.sub(p, this.pos), f)); };
       const comW = V.add(this.pos, this.local(this.cog));
+      const pivot = this.spec.loadTransfer ? comW : this.pos;
+      const applyAt = (f, p) => { F = V.add(F, f); Tq = V.add(Tq, V.cross(V.sub(p, pivot), f)); };
       const mus = this.spec.surfaceGrip;
 
       for (const w of this.wheels) {
@@ -167,14 +184,24 @@
         fLong -= vl * (hit.surf === SURF_GRASS ? 45 : 6);
         let fLat = -vs * 11000;
         if (inp.handbrake && w.rear) fLat *= 0.35;
-        const lim = mu * fz, tot = Math.hypot(fLong, fLat);
+        const lim = mu * fz;
+        // Meter the F6's rear torque against remaining grip at each tyre,
+        // leaving lateral force available when accelerating out of a bend.
+        if (this.spec.tractionControl && w.rear && throttle > 0 && !inp.brake && !inp.handbrake) {
+          const reserve = Math.min(fLat * fLat, .94 * lim * lim);
+          const available = Math.sqrt(lim * lim - reserve);
+          fLong = Math.max(-available, Math.min(available, fLong));
+        }
+        const tot = Math.hypot(fLong, fLat);
         w.slip = tot > lim ? Math.min(1, (tot - lim) / (lim + 1)) + 0.2 : Math.abs(vs) > 3 ? 0.2 : 0;
         if (tot > lim && tot > 0) { fLong *= lim / tot; fLat *= lim / tot; }
-        // suspension pushes at the contact patch; grip forces act at the centre of mass height so cornering
-        // and braking don't tip the car over (Stunts cars never roll from steering alone)
+        // The F6 transmits grip at the contact patch to load the outside
+        // wheels in turns and front axle under braking. Road cars keep their
+        // original assisted roll behaviour.
         applyAt(V.scale(n, fz), cp);
-        applyAt(V.add(V.scale(wf, fLong), V.scale(wl, fLat)), V.madd(cp, n, V.dot(V.sub(comW, cp), n)));
-        w.spinRate = vl / this.radius + (w.rear && throttle && tot > lim ? 25 * throttle : 0);
+        const tyrePoint = this.spec.loadTransfer ? cp : V.madd(cp, n, V.dot(V.sub(comW, cp), n));
+        applyAt(V.add(V.scale(wf, fLong), V.scale(wl, fLat)), tyrePoint);
+        w.spinRate = vl / this.radius + (w.rear && throttle && tot > lim && !this.spec.tractionControl ? 25 * throttle : 0);
         this.surface = hit.surf;
         // loops hold the car on their centre line (the original treats loops as their own physical model)
         if (hit.guide) {
@@ -187,7 +214,7 @@
       // aero drag and a little downforce
       const sp = V.len(this.vel);
       F = V.madd(F, this.vel, -this.drag * sp);
-      F = V.madd(F, up, -0.6 * sp * sp * (grounded ? 1 : 0));
+      F = V.madd(F, up, -(this.spec.downforce ?? .6) * sp * sp * (grounded ? 1 : 0));
       this.airTime = grounded ? 0 : this.airTime + dt;
 
       // integrate (semi-implicit Euler)

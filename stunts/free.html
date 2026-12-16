@@ -8,11 +8,13 @@
   <link rel="icon" href="portal/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="free.css">
   <link rel="stylesheet" href="cockpit.css">
+  <link rel="stylesheet" href="rivals.css">
   <script defer src="vendor/three/three.min.js"></script>
   <script defer src="math.js"></script>
   <script defer src="physics.js"></script>
   <script defer src="assets.js"></script>
   <script defer src="world.js"></script>
+  <script defer src="car-model.js"></script>
   <script defer src="free-world.js"></script>
   <script defer src="audio.js"></script>
   <script defer src="game.js"></script>
@@ -21,6 +23,7 @@
   <script defer src="track-editor-data.js"></script>
   <script defer src="free-assets.js"></script>
   <script defer src="cockpit.js"></script>
+  <script defer src="rivals.js"></script>
   <script defer src="free.js"></script>
 </head>
 <body>
@@ -34,6 +37,10 @@
           <span class="time-label" id="time-label">Rundenzeit</span>
           <strong class="clock" id="clock">0:00,00</strong>
           <div class="record">Bestzeit <span id="best">–</span></div>
+          <div class="rival" id="rival" hidden>
+            <span id="rival-name"></span>
+            <strong id="rival-time" hidden></strong>
+          </div>
         </div>
         <span class="time-label" id="practice-label" hidden>Freie Fahrt</span>
       </div>
