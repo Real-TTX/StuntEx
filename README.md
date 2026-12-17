@@ -1,6 +1,6 @@
 # StuntEx
 
-StuntEx ist ein eigenständiges 3D-Stuntrennspiel für MatGame, inspiriert von den Cockpitrennen und dem Streckenbau der frühen 1990er. In der [Boxengasse](https://games.matcloud.info/stuntex/) kannst du den Wagen mit der Maus oder dem Finger drehen. Über die Pfeile wechselst du zwischen Apex GT, Vektor F6 und Sprint RS. Wähle Hochofen, Kupfergrat, Sonnenpass, Flugfeld, Nordkap oder eine gespeicherte Strecke und starte mit **Losfahren**.
+StuntEx ist ein eigenständiges 3D-Stuntrennspiel für MatGame, inspiriert von den Cockpitrennen und dem Streckenbau der frühen 1990er. In der [Boxengasse](https://games.matcloud.info/stuntex/) kannst du den Wagen mit der Maus oder dem Finger drehen. Klicke auf den Fahrzeugnamen, um alle acht Wagen zu sehen. Neben Apex GT, Vektor F6 und Sprint RS stehen Nord Rallye, Vektor V8, Vela Turbo, Lido S und Orion P1 zur Wahl. Mit den Pfeilen wechselst du direkt zum nächsten Modell. Wähle Hochofen, Kupfergrat, Sonnenpass, Flugfeld, Nordkap oder eine gespeicherte Strecke und starte mit **Losfahren**.
 
 - Im **Duell** fährst du gegen Mila Voss, Nico Brandt, Tara Vega oder Juri Falk. Bei einer Kollision können beide Autos abgedrängt oder gedreht werden. Auch im Looping zählt der räumliche Abstand. Auf größeren Bildschirmen zeigt der Rückspiegel, wer dir folgt.
 - Im [Zeitfahren](https://games.matcloud.info/stuntex/fahren) zählt deine Bestzeit. Nach dem Zieleinlauf kannst du dir die Wiederholung ansehen.
@@ -8,15 +8,16 @@ StuntEx ist ein eigenständiges 3D-Stuntrennspiel für MatGame, inspiriert von d
 
 ## Stunts üben
 
-Auf **Hochofen** geht es durch einen 38 Meter hohen Looping, über zwei Sprungschanzen und durch eine 360°-Schraube. Nimm Anlauf und fahre mittig ein. Fehlt dir unten der Schwung, kannst du zurückrollen. Weiter oben verlieren die Reifen bei zu geringer Geschwindigkeit den Kontakt. Dann fliegst du mit dem letzten Schwung und der Drehung des Wagens weiter, bis du aufschlägst. Danach startest du mit Platz für einen neuen Anlauf. Bei den Sprüngen bestimmen Anfahrtempo und Ausrichtung die Flugbahn.
+Auf **Hochofen** geht es durch einen 38 Meter hohen Looping, über zwei Sprungschanzen und durch eine 360°-Schraube. Nimm Anlauf und fahre mittig ein. Fehlt dir unten der Schwung, kannst du zurückrollen. Weiter oben verlieren die Reifen bei zu geringer Geschwindigkeit den Kontakt. Nach dem Abheben fliegst du mit dem letzten Schwung und der Drehung des Wagens weiter. Je nach Tempo und Aufprallwinkel prallt er ab, rutscht oder überschlägt sich. Landest du auf den Rädern, kannst du direkt weiterfahren. Auf dem Dach oder der Seite bleibst du liegen, bis du selbst zurücksetzt oder ein Gegner dich anstößt. Bei den Sprüngen bestimmen Anfahrtempo und Ausrichtung die Flugbahn.
 
 Wähle in der Garage **Stunts üben** und dann [Looping](https://games.matcloud.info/stuntex/fahren?mode=free&track=hochofen&stunt=loop), [Schraube](https://games.matcloud.info/stuntex/fahren?mode=free&track=hochofen&stunt=roll) oder [Sprungschanze](https://games.matcloud.info/stuntex/fahren?mode=free&track=hochofen&stunt=jump). Mit **R** oder **Pause → Wiederholen** startest du erneut vor dem gewählten Hindernis.
 
 ## Fahren
 
 - **↑ / ↓** geben Gas und bremsen, **← / →** lenken. Auf Touchscreens gibt es Fahrknöpfe.
-- Bei **Handschaltung** schaltet **A** hoch und **Z** herunter. Auch **+ / −** funktionieren. Der Apex GT hat eine Fünfgangschaltung, der Sprint RS vier Gänge. Im offenen Vektor F6 schaltest du mit zwei Wippen durch sechs Gänge. Alternativ gibt es für alle drei Wagen eine Automatik.
-- **C** wechselt die Kamera. Mit **1** kommst du direkt ins Cockpit. **2**, **3** und **4** schalten auf Verfolgung, Streckenkamera und Rundblick. Beim Gangwechsel blenden alle drei Außenansichten die animierte Schaltkulisse oder das Lenkrad mit Wippen ein. **Esc** öffnet die Pause. **R** setzt den Wagen zurück auf den Kurs. Nach einem Überschlag oder weitem Verlassen der Strecke geht die Runde am letzten sicheren Kontrollpunkt weiter.
+- Bei **Handschaltung** schaltet **A** hoch und **Z** herunter. Auch **+ / −** funktionieren. Sprint RS und Vektor V8 haben vier Gänge. Apex GT, Nord Rallye, Vela Turbo und Lido S haben fünf. Im offenen Vektor F6 und im geschlossenen Orion P1 schaltest du mit zwei Wippen durch sechs Gänge. Alle acht Wagen bieten auch eine Automatik.
+- **C** wechselt die Kamera. Mit **1** kommst du direkt ins Cockpit. **2**, **3** und **4** schalten auf Verfolgung, Streckenkamera und Rundblick. Beim Gangwechsel blenden alle drei Außenansichten die animierte Schaltkulisse oder das Lenkrad mit Wippen ein. **Esc** öffnet die Pause.
+- **R** bringt dich zum letzten sicheren Kontrollpunkt oder zum Start der Übung. Nach einem Unfall oder weit abseits der Strecke kannst du auch auf **Zurücksetzen** tippen. Im Zeitfahren kostet das drei Sekunden. Im Duell und in der freien Fahrt gibt es keinen Zeitzuschlag.
 - Die Bestzeit bleibt pro Fahrzeug und Streckenlayout im Browser gespeichert.
 
 ## Eigene Strecken

@@ -85,7 +85,7 @@
     }
     // A car model: body plus four wheel pivots that can steer and spin
     carModel(car, paint) {
-      if (root.StuntExCarModel && ['apex', 'sprint', 'formula'].includes(car.id)) {
+      if (root.StuntExCarModel && root.StuntExCars?.some(c => c.id === car.id)) {
         return root.StuntExCarModel(car, this.scene.environment);
       }
       const THREE = T();

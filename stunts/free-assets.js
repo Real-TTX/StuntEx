@@ -202,6 +202,84 @@
     } };
   }
 
+  // Axle Z coordinates, half-track, hub height and tyre radius match the
+  // rendered models. Body extents are [front Z, rear Z, half-width, roof].
+  // Each torque curve is in Nm at evenly spaced points from zero to redline.
+  const vehicles = {
+    rally: {
+      name: 'Nord Rallye', kg: 1125, hubs: [-1.18, 1.19, .845, .285, .33],
+      body: [-1.87, 1.8, .965, 1.435],
+      grip: 285, braking: 247, aeroResistance: 35, downforce: .68,
+      tractionControl: true, surfaceGrip: [0, 278, 256, 124, 211],
+      springRate: 50500, damping: 4600, cogHeight: .41,
+      idleRpm: 1050, maxRpm: 7200, upshiftRpm: 6800, downshiftRpm: 3700,
+      finalDrive: 4.35, ratios: [3.34, 2.25, 1.64, 1.29, .98],
+      torqueNm: [130, 176, 247, 301, 335, 353, 349, 340, 317, 278],
+    },
+    muscle: {
+      name: 'Vektor V8', kg: 1620, hubs: [-1.49, 1.35, .855, .302, .347],
+      body: [-2.46, 2.26, 1, 1.265],
+      grip: 276, braking: 306, aeroResistance: 36, downforce: .5,
+      surfaceGrip: [0, 268, 187, 94, 147],
+      springRate: 72000, damping: 6500, cogHeight: .39,
+      idleRpm: 780, maxRpm: 6200, upshiftRpm: 5700, downshiftRpm: 3100,
+      finalDrive: 3.65, ratios: [2.95, 1.9, 1.28, .94],
+      torqueNm: [302, 405, 482, 531, 566, 580, 565, 545, 519, 454],
+    },
+    turbo: {
+      name: 'Vela Turbo', kg: 1310, hubs: [-1.31, 1.34, .878, .279, .324],
+      body: [-2.26, 2.14, 1.035, 1.045],
+      grip: 315, braking: 310, aeroResistance: 28, downforce: 1.12,
+      tractionControl: true, surfaceGrip: [0, 288, 180, 90, 139],
+      springRate: 58500, damping: 5400, cogHeight: .32,
+      idleRpm: 950, maxRpm: 7800, upshiftRpm: 7350, downshiftRpm: 4200,
+      finalDrive: 3.74, ratios: [3.12, 2.11, 1.55, 1.18, .90],
+      torqueNm: [185, 218, 257, 314, 431, 517, 548, 532, 493, 424],
+    },
+    roadster: {
+      name: 'Lido S', kg: 925, hubs: [-1.21, 1.13, .762, .259, .304],
+      body: [-1.905, 1.865, .887, 1.13],
+      grip: 269, braking: 210, aeroResistance: 30, downforce: .48,
+      tractionControl: true, surfaceGrip: [0, 274, 200, 105, 163],
+      springRate: 41500, damping: 3800, cogHeight: .34,
+      idleRpm: 900, maxRpm: 7400, upshiftRpm: 7000, downshiftRpm: 3900,
+      finalDrive: 4.3, ratios: [3.61, 2.32, 1.66, 1.29, .97],
+      torqueNm: [98, 127, 141, 156, 169, 186, 197, 201, 192, 172],
+    },
+    prototype: {
+      name: 'Orion P1', kg: 925, hubs: [-1.46, 1.37, .851, .294, .339],
+      body: [-2.34, 2.39, 1.02, 1.015],
+      grip: 356, braking: 330, aeroResistance: 31, downforce: 2.45,
+      tractionControl: true, loadTransfer: true, surfaceGrip: [0, 298, 173, 86, 124],
+      springRate: 54000, damping: 4700, cogHeight: .25,
+      idleRpm: 1500, maxRpm: 9400, upshiftRpm: 8900, downshiftRpm: 7300,
+      finalDrive: 4.05, ratios: [3.64, 2.52, 1.88, 1.46, 1.18, .99],
+      sequential: true, shiftTime: .065,
+      torqueNm: [220, 297, 379, 455, 521, 577, 619, 634, 609, 535],
+    },
+  };
+
+  function makeVehicle(id) {
+    const { name, kg, hubs, ratios, torqueNm, ...spec } = vehicles[id];
+    const [front, rear, halfTrack, hub, radius] = hubs;
+    const wheels = [];
+    for (const z of [-rear, -front]) for (const side of [-1, 1]) {
+      wheels.push([side * halfTrack, hub, z].map(n => n / scale * 64));
+    }
+    // Convert physical values to the shared simulator's units and sample
+    // torque at 128 rpm intervals, with a final sample past the rev limiter.
+    const torque = Array.from({ length: Math.ceil(spec.maxRpm / 128) + 2 }, (_, i) => {
+      const sample = Math.min(1, i * 128 / spec.maxRpm) * (torqueNm.length - 1);
+      const lo = Math.floor(sample), hi = Math.ceil(sample);
+      return (torqueNm[lo] + (torqueNm[hi] - torqueNm[lo]) * (sample - lo)) / 7.8;
+    });
+    return { id, name, spec: {
+      ...spec, wheels, radius, torque, mass: kg * 33 / 1450,
+      body: spec.body.slice(), surfaceGrip: spec.surfaceGrip.slice(),
+      numGears: ratios.length, gearRatio: [0, ...ratios.map(r => Math.round(r * 10000))],
+    } };
+  }
+
   class StuntExAssets extends root.StuntsAssets {
     load(track = root.StuntExTrack) {
       this.geoCache = new Map();
@@ -213,6 +291,7 @@
     loadTrack() { return this.track; }
     loadCar(id) {
       if (id === 'formula') return makeFormula();
+      if (Object.hasOwn(vehicles, id)) return makeVehicle(id);
       return id === 'sprint' ? makeSprint() : makeCar();
     }
     loadHorizon() { return this.horizon; }

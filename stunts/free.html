@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="rivals.css">
   <script defer src="vendor/three/three.min.js"></script>
   <script defer src="math.js"></script>
+  <script defer src="cars.js"></script>
   <script defer src="physics.js"></script>
   <script defer src="assets.js"></script>
   <script defer src="world.js"></script>
@@ -50,6 +51,9 @@
         <button type="button" class="command" id="camera" disabled title="Kamera wechseln (C)"><span class="camera-icon" aria-hidden="true"></span><span class="camera-text">Kamera</span></button>
         <button type="button" class="command" id="pause" disabled title="Rennen pausieren (Esc)"><span class="pause-icon" aria-hidden="true"></span>Pause</button>
       </div>
+      <button type="button" class="command" id="reset-car" hidden aria-keyshortcuts="R">
+        <kbd>R</kbd><span>Zurücksetzen</span>
+      </button>
     </header>
     <div class="notice" role="status" id="notice">Strecke wird geladen …</div>
     <div class="flash" role="status" id="flash" hidden></div>

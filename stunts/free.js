@@ -17,7 +17,8 @@
   window.addEventListener('resize', resize);
 
   const choice = new URLSearchParams(location.search);
-  const carId = ['sprint', 'formula'].includes(choice.get('car')) ? choice.get('car') : 'apex';
+  const selectedCar = StuntExCars.find(c => c.id === choice.get('car')) || StuntExCars[0];
+  const carId = selectedCar.id;
   const transmission = choice.get('gear') === 'manual' ? 'manual' : 'auto';
   const manual = transmission === 'manual';
   const practice = choice.get('mode') === 'free';
@@ -35,6 +36,8 @@
   const cockpit = new StuntExCockpit(cockpitPanel);
   const menu = byId('menu');
   const resumeButton = byId('resume');
+  const resetButton = byId('reset-car');
+  if (!practice && !duel) resetButton.querySelector('span').textContent = 'Zurücksetzen (+3 s)';
   const timeDisplay = byId('clock');
   const speedDisplay = byId('speed');
   const gearDisplay = byId('gear');
@@ -152,19 +155,20 @@
       const animationTime = race.mode === 'replay' ? race.replay.t : race.mode === 'countdown' ? -race.count : race.time;
       cockpit.update(race.car, animationTime, race.visualSteer);
       gateDisplay.textContent = race.mode === 'replay' ? '–' : (race.nextCheckpoint || 0) + '/' + track.checkpoints.length;
+      const replay = race.mode === 'replay';
+      resetButton.hidden = race.mode !== 'drive' || !(race.car.tumble?.time > .5 ||
+        race.time < race.offerResetUntil || race.offCourse);
+      const impact = replay ? race.rec[race.replay.i].impact : race.impact;
+      if (impact && (inside || race.view === 'chase')) {
+        const age = (replay ? race.replay.t : race.time) - impact.time;
+        if (age >= 0 && age < .32) {
+          const kick = impact.strength * Math.sin(age * 52) * Math.exp(-age * 11);
+          camera.translateY(kick * .1);
+          camera.rotateZ(kick * impact.side * .05);
+        }
+      }
       if (rival) {
         rival.present(race, camera);
-        const replay = race.mode === 'replay';
-        const impact = replay ? race.rec[race.replay.i].impact : race.impact;
-        if (impact && (inside || race.view === 'chase')) {
-          // A short, damped jolt moves with the chassis even when inverted.
-          const age = (replay ? race.replay.t : race.time) - impact.time;
-          if (age >= 0 && age < .32) {
-            const kick = impact.strength * Math.sin(age * 52) * Math.exp(-age * 11);
-            camera.translateY(kick * .1);
-            camera.rotateZ(kick * impact.side * .05);
-          }
-        }
         if (race.mode !== 'replay') {
           timeLabel.textContent = rival.playerAhead(race) ? 'Platz 1 / 2' : 'Platz 2 / 2';
           if (rival.finishTime !== null && rivalTime.hidden) {
@@ -214,30 +218,39 @@
     snapshot() {
       const frame = super.snapshot();
       frame.braking = this.braking;
-      if (rival) {
-        frame.rival = rival.snapshot();
-        if (this.impact && this.time - this.impact.time < .32) frame.impact = this.impact;
-      }
+      if (rival) frame.rival = rival.snapshot();
+      if (this.impact && this.time - this.impact.time < .32) frame.impact = this.impact;
       return frame;
     }
     afterPhysicsStep(dt) {
-      if (!rival) return;
-      const hit = rival.advanceStep(dt, this.car);
-      if (hit && hit.speed > 1.5 && (!this.impact || this.time - this.impact.time > .18)) {
-        this.impact = { time: this.time, strength: Math.min(1, hit.speed / 10), side: hit.side };
+      const hit = rival?.advanceStep(dt, this.car);
+      const speed = Math.max(hit?.speed || 0, this.car.bodyImpact);
+      if (speed > 1.5 && (!this.impact || this.time - this.impact.time > .12)) {
+        this.impact = { time: this.time, strength: Math.min(1, speed / 15), side: hit?.side || 0 };
+        audio.impact(this.impact.strength);
+      }
+      if (this.car.tumble) {
+        this.offerResetUntil = this.time + 4;
+      } else if (this.time >= this.checkCourseAt) {
+        this.checkCourseAt = this.time + .4;
+        this.offCourse = !this.car.stunt && !this.car.stuntFall && this.farFromCourse();
       }
     }
+    restart() {
+      super.restart();
+      this.clearImpact();
+    }
+    clearImpact() {
+      this.impact = null;
+      this.checkCourseAt = this.offerResetUntil = 0;
+      this.offCourse = false;
+    }
     recover(automatic) {
-      const fall = this.car.stuntFall;
       super.recover(automatic);
-      if (automatic && fall) {
-        const name = fall.section.kind === 'loop' ? 'Looping' : 'Schraube';
-        flash(name + ' · Mehr Anlauf nehmen' + (duel || practice ? '' : ' · +3 s'));
-      }
+      this.clearImpact();
       // In a duel, losing speed and track position is the penalty.
       if (rival) {
         this.penalty = 0;
-        this.impact = null;
         StuntExContacts.clearSpawn(this.car, rival.car);
       }
     }
@@ -272,7 +285,7 @@
   document.title = (practice ? 'Freie Fahrt · ' : '') + track.name + ' · StuntEx';
   byId('track-name').textContent = track.name;
   byId('car-name').textContent = game.carData.name;
-  const gearbox = manual ? (carId === 'formula' ? 'Sequenziell' : 'Handschaltung') : 'Automatik';
+  const gearbox = manual ? (selectedCar.sequential ? 'Sequenziell' : 'Handschaltung') : 'Automatik';
   byId('race-setup').textContent = [track.name, game.carData.name, gearbox].join(' · ');
   byId('times').hidden = byId('map-legend').hidden = byId('race-help').hidden = practice;
   byId('practice-label').hidden = !practice;
@@ -372,7 +385,6 @@
     timeLabel.textContent = 'Rundenzeit';
     rivalTime.hidden = true;
     rival?.restart();
-    game.impact = null;
     game.view = 'cockpit';
     game.restart();
     if (menu.open) closeMenu();
@@ -383,6 +395,11 @@
   byId('camera').addEventListener('click', () => { cycleView(); renderer.domElement.focus({ preventScroll: true }); });
   byId('restart').addEventListener('click', restartRace);
   byId('recover').addEventListener('click', () => { game.recover(); closeMenu(); });
+  resetButton.addEventListener('click', () => {
+    if (game.mode !== 'drive' || menu.open) return;
+    game.recover();
+    renderer.domElement.focus({ preventScroll: true });
+  });
   byId('sound').addEventListener('click', event => {
     audio.setMuted(!audio.muted);
     event.currentTarget.textContent = audio.muted ? 'Ton aus' : 'Ton an';

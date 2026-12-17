@@ -72,8 +72,8 @@ for (const track of [...Object.values(StuntExTracks), StuntExCustomTrack.build(S
   });
 }
 
-for (const kind of ['loop', 'roll']) {
-  test('a rival that loses grip in the ' + kind + ' falls to impact, then takes a new run-up', t => {
+for (const [kind, brakeAt, rail] of [['loop', 37], ['roll', 38], ['roll', 22, true]]) {
+  test('a rival that loses grip in the ' + kind + ' hits the ' + (rail ? 'rail' : 'ground') + ', then takes a new run-up', t => {
     const track = StuntExTracks.hochofen;
     const { player, opponent } = grid(track);
     const rival = opponent(getDriver('mila'));
@@ -82,29 +82,85 @@ for (const kind of ['loop', 'roll']) {
     // never changes tyre contact, position or speed directly.
     rival.input = function (other) {
       const state = this.car.stunt;
-      if (!this.recoveries && state?.section.kind === kind && state.distance > (kind === 'loop' ? 37 : 22)) {
+      if (!this.recoveries && state?.section.kind === kind && state.distance > brakeAt) {
         return { steer: 0, throttle: 0, brake: 1 };
       }
       return input(other);
     };
-    let fallTime = 0, secondEntry = 0;
+    let fallTime = 0, secondEntry = 0, impactAt = null, recoveredAt = null, impacts = 0;
     for (let frame = 1; frame <= 180 * 30 && rival.finishTime === null; frame++) {
       rival.advanceTo(frame / 30, player);
       if (rival.car.stuntFall) {
         assert.equal(rival.recoveries, 0, 'stay in free flight until impact');
         fallTime = rival.car.stuntFall.time;
       }
+      if (fallTime && !rival.car.stuntFall && impactAt === null) {
+        impactAt = rival.time;
+        assert.equal(rival.recoveries, 0, 'the first impact must not reset the car');
+        assert.equal(rival.car.crashed, false);
+      }
+      if (rival.car.tumble) {
+        impacts = Math.max(impacts, rival.car.tumble.impacts);
+        assert.equal(rival.recoveries, 0, 'allow the body to bounce and settle before resetting');
+      }
+      if (rival.recoveries && recoveredAt === null) recoveredAt = rival.time;
       if (rival.recoveries && !secondEntry && rival.car.stunt?.section.kind === kind) {
         secondEntry = rival.car.stunt.speed;
       }
     }
-    assert.ok(fallTime > .5, 'the car must visibly detach from the road');
+    if (rail) assert.ok(fallTime > .2 && fallTime < .5, 'a glancing impact with the edge precedes the ground');
+    else assert.ok(fallTime > .5, 'the car must visibly detach from the road');
+    assert.ok(impacts > 1, 'follow the first impact through at least one rebound');
     assert.equal(rival.recoveries, 1);
+    assert.ok(impactAt !== null && recoveredAt - impactAt >= 1.95, 'show the rebound before recovering');
     assert.ok(secondEntry > (kind === 'loop' ? 30 : 25), 'checkpoint allows a fresh approach');
     assert.ok(rival.finishTime > 0 && rival.nextCheckpoint === track.checkpoints.length);
-    t.diagnostic('fall ' + fallTime.toFixed(2) + ' s, second entry ' + secondEntry.toFixed(1) + ' m/s');
+    t.diagnostic('fall ' + fallTime.toFixed(2) + ' s, impact to recovery ' + (recoveredAt - impactAt).toFixed(2) +
+      ' s, second entry ' + secondEntry.toFixed(1) + ' m/s');
   });
 }
+
+test('a rival landing on its wheels retries a missed inversion, but continues after a clean landing', () => {
+  const track = StuntExTracks.hochofen;
+  const { player, opponent } = grid(track);
+  const rival = opponent(getDriver('nico'));
+  const section = track.stunts[0];
+  rival.nextCheckpoint = track.checkpoints.findIndex(g => g.section === section);
+  assert.equal(rival.settling({ section }, player), true);
+  rival.time += 2.1;
+  assert.equal(rival.settling(null, player), true);
+  assert.equal(rival.recoveries, 1);
+  assert.equal(rival.nextCheckpoint, 0);
+  rival.nextCheckpoint = track.checkpoints.findLastIndex(g => g.section === section) + 1;
+  assert.equal(rival.settling({ section }, player), false);
+  assert.equal(rival.recoveries, 1);
+});
+
+test('a fresh impact wakes a resting rival and postpones recovery until it settles again', () => {
+  const { opponent } = grid(StuntExTrack);
+  const rival = opponent(getDriver('nico'));
+  const player = opponent(getDriver('tara')).car;
+  rival.car.reset([0, 1.2, -4.1], 0);
+  rival.car.q = Q.axisAngle([0, 0, 1], Math.PI);
+  rival.car.tumble = { time: 0, impacts: 1, resting: true, quiet: 1 };
+  player.reset([0, .06, 0], 0);
+  player.vel = [0, 0, -12];
+  assert.equal(rival.settling(null, player), true);
+  rival.time += 1.9;
+  assert.ok(StuntExContacts.resolve(player, rival.car));
+  assert.equal(rival.car.tumble.resting, false);
+  assert.equal(rival.car.tumble.quiet, 0);
+  assert.ok(V.len(rival.car.vel) > 1);
+  rival.time += .2;
+  assert.equal(rival.settling(null, player), true);
+  assert.equal(rival.recoveries, 0);
+  rival.car.tumble.resting = true;
+  rival.settling(null, player);
+  rival.time += .75;
+  rival.settling(null, player);
+  assert.equal(rival.recoveries, 1);
+  assert.equal(rival.recovery, null);
+});
 
 test('the staggered grid, launch delay, replay frames and restart use the race clock', () => {
   const { player, opponent } = grid(StuntExTrack);

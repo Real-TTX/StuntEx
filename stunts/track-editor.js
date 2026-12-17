@@ -247,7 +247,7 @@
     const url = new URL('fahren', location.href);
     url.searchParams.set('track', 'custom');
     url.searchParams.set('mode', 'free');
-    for (const [param, values] of [['car', ['apex', 'sprint', 'formula']], ['gear', ['auto', 'manual']]]) {
+    for (const [param, values] of [['car', StuntExCars.map(c => c.id)], ['gear', ['auto', 'manual']]]) {
       const value = selection.get(param);
       if (values.includes(value)) url.searchParams.set(param, value);
     }

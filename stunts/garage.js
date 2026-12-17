@@ -7,11 +7,7 @@
   const choices = $('#choices');
   const custom = window.StuntExCustomTrack;
   const drivers = window.StuntExRivals.drivers;
-  const cars = [
-    { id: 'apex', name: 'Apex GT', type: 'Sportcoupé', gears: 5, description: 'Schnell auf langen Geraden' },
-    { id: 'formula', name: 'Vektor F6', type: 'Formelwagen', gears: 6, description: 'Offenes Cockpit · 10 800 U/min' },
-    { id: 'sprint', name: 'Sprint RS', type: 'Kompaktsportler', gears: 4, description: 'Wendig in engen Kurven' },
-  ];
+  const cars = window.StuntExCars;
   const gears = [
     { id: 'auto', name: 'Automatik', description: 'Der Wagen schaltet selbst.' },
     { id: 'manual', name: 'Handschaltung', description: 'A schaltet hoch, Z herunter. Auf Touchscreens mit + und −.' },
@@ -114,10 +110,11 @@
     $('#rival .portrait').classList.toggle('inactive', !duel);
     $('#rival strong').textContent = duel ? rival.name : 'Solo';
     $('#rival .readout span').textContent = duel ? rival.difficulty : 'Duell wählen';
-    $('#gear strong').textContent = car.id === 'formula' && selection.gear === 'manual'
+    $('#gear strong').textContent = car.sequential && selection.gear === 'manual'
       ? 'Sequenziell' : gears.find(g => g.id === selection.gear).name;
     $('#gear .readout span').textContent = car.gears + ' Gänge';
-    $('.shift-icon').dataset.pattern = selection.gear === 'auto' ? 'auto' : car.id;
+    $('.shift-icon').dataset.pattern = selection.gear === 'auto' ? 'auto' :
+      car.sequential ? 'formula' : car.gears === 4 ? 'sprint' : 'apex';
     $('#course-name').textContent = course.name;
     $('#course-length').textContent = course.length;
     drawCourse($('#preview-map'), course.points);
@@ -185,7 +182,8 @@
         hint = cars.find(c => c.id === selection.car).gears + ' Gänge';
       }
       const text = element('span', null, 'readout');
-      text.append(element('small', hint), element('strong', item.id === 'manual' && selection.car === 'formula' ? 'Sequenziell' : item.name), element('span', detail));
+      const sequential = item.id === 'manual' && cars.find(c => c.id === selection.car).sequential;
+      text.append(element('small', hint), element('strong', sequential ? 'Sequenziell' : item.name), element('span', detail));
       button.append(text);
       button.addEventListener('click', () => {
         if (key === 'stunt') {
@@ -202,6 +200,7 @@
     }
     dialog.showModal();
     dialog.scrollTop = 0;
+    if (key === 'car') choices.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
   }
   function cycle(step) {
     const index = cars.findIndex(c => c.id === selection.car);

@@ -75,6 +75,7 @@
     const shadow = contactShadow(T);
     const environment = reflections(T);
     const cars = new Map();
+    const thumbnails = new Map();
     stage.add(shadow);
     scene.add(stage);
     let current, frame, drag;
@@ -86,7 +87,8 @@
       renderer.setPixelRatio(Math.min(2, devicePixelRatio));
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      const span = Math.max(h < 365 ? 4.65 : 4.25, (stage.children.at(-1)?.driver ? 6.05 : 5.44) / camera.aspect);
+      const long = ['formula', 'prototype', 'muscle'].includes(current);
+      const span = Math.max(h < 365 ? 4.65 : 4.25, (long ? 6.05 : 5.44) / camera.aspect);
       camera.fov = 360 / Math.PI * Math.atan(span / (2 * camera.position.length()));
       camera.updateProjectionMatrix();
       camera.projectionMatrix.elements[8] = -.045;
@@ -101,27 +103,34 @@
       }
       for (const car of cars.values()) stage.remove(car);
       stage.add(cars.get(id));
-      shadow.scale.z = id === 'sprint' ? .79 : 1;
+      shadow.scale.z = ({ sprint: .79, rally: .87, roadster: .86, muscle: 1.1, prototype: 1.1 })[id] ?? 1;
     }
     function preview(id) {
-      const thumbnail = document.createElement('canvas');
-      thumbnail.width = 528;
-      thumbnail.height = 220;
-      const thumbnailCamera = camera.clone();
-      thumbnailCamera.aspect = thumbnail.width / thumbnail.height;
-      thumbnailCamera.fov = id === 'formula' ? 16.8 : 15;
-      thumbnailCamera.updateProjectionMatrix();
-      thumbnailCamera.projectionMatrix.elements[8] = -.068;
+      if (thumbnails.has(id)) return thumbnails.get(id);
+      // Draw the full set in one pass so we resize the WebGL canvas only
+      // twice, even on a high-DPI screen. The chooser reuses these canvases.
       const angle = stage.rotation.y;
       stage.rotation.y = .14;
-      mount(id);
       renderer.setPixelRatio(1);
-      renderer.setSize(thumbnail.width, thumbnail.height, false);
-      renderer.render(scene, thumbnailCamera);
-      thumbnail.getContext('2d').drawImage(canvas, 0, 0);
+      renderer.setSize(528, 220, false);
+      for (const entry of root.StuntExCars) thumbnails.set(entry.id, thumbnailFor(entry.id));
       stage.rotation.y = angle;
       mount(current);
       fit();
+      return thumbnails.get(id);
+    }
+    function thumbnailFor(id) {
+      const thumbnail = document.createElement('canvas');
+      thumbnail.width = canvas.width;
+      thumbnail.height = canvas.height;
+      const thumbnailCamera = camera.clone();
+      thumbnailCamera.aspect = thumbnail.width / thumbnail.height;
+      thumbnailCamera.fov = ['formula', 'muscle', 'prototype'].includes(id) ? 16.8 : 15;
+      thumbnailCamera.updateProjectionMatrix();
+      thumbnailCamera.projectionMatrix.elements[8] = -.068;
+      mount(id);
+      renderer.render(scene, thumbnailCamera);
+      thumbnail.getContext('2d').drawImage(canvas, 0, 0);
       return thumbnail;
     }
     function display(id) {

@@ -16,7 +16,8 @@
       const e1 = V.sub(b, a), e2 = V.sub(c, a), n = V.cross(e1, e2), l = V.len(n);
       if (l < 1e-6) return;
       const i = this.tris.length;
-      this.tris.push({ a, e1, e2, n: V.scale(n, 1 / l), surf, guide });
+      this.tris.push({ a, e1, e2, n: V.scale(n, 1 / l), surf, guide,
+        minY: Math.min(a[1], b[1], c[1]), maxY: Math.max(a[1], b[1], c[1]) });
       const xs = [a[0], b[0], c[0]], zs = [a[2], b[2], c[2]], s = this.cell;
       const x0 = Math.floor(Math.min(...xs) / s), x1 = Math.floor(Math.max(...xs) / s);
       const z0 = Math.floor(Math.min(...zs) / s), z1 = Math.floor(Math.max(...zs) / s);
@@ -29,14 +30,16 @@
       if (d[1] < -1e-6 && o[1] >= 0) { const t = -o[1] / d[1]; if (t <= maxT) best = { t, n: [0, 1, 0], surf: this.groundSurf }; }
       if (d[1] > 1e-6 && o[1] < 0) { const t = -o[1] / d[1]; if (t <= maxT) best = { t, n: [0, -1, 0], surf: this.groundSurf }; }
       const e = V.madd(o, d, maxT), s = this.cell;
+      const minY = Math.min(o[1], e[1]) - 1e-6, maxY = Math.max(o[1], e[1]) + 1e-6;
       const x0 = Math.floor(Math.min(o[0], e[0]) / s), x1 = Math.floor(Math.max(o[0], e[0]) / s);
       const z0 = Math.floor(Math.min(o[2], e[2]) / s), z1 = Math.floor(Math.max(o[2], e[2]) / s);
       const seen = this._seen || (this._seen = new Set()); seen.clear();
       for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
         const L = this.grid.get(x * 73856093 ^ z * 19349663); if (!L) continue;
         for (const i of L) {
-          if (seen.has(i)) continue; seen.add(i);
           const tr = this.tris[i];
+          if (tr.minY > maxY || tr.maxY < minY || seen.has(i)) continue;
+          seen.add(i);
           const p = V.cross(d, tr.e2), det = V.dot(tr.e1, p);
           if (Math.abs(det) < 1e-9) continue;
           const inv = 1 / det, sv = V.sub(o, tr.a), u = V.dot(sv, p) * inv;
@@ -53,11 +56,118 @@
     }
   }
 
+  // Support points in model space (metres). Wheel contact, sill, bumper and
+  // roof heights differ markedly between the hatchback, coupé and open car.
+  function bodyPoints(car) {
+    const compact = car.spec.numGears === 4;
+    const points = [];
+    function pair(x, y, z, tyre = false) {
+      for (const sign of [-1, 1]) points.push({ local: [x * sign, y - car.cog[1], z], tyre });
+    }
+    for (const wheel of car.wheels) {
+      const [x, , z] = wheel.mount;
+      if (x > 0) pair(x, -.045, z, true);
+    }
+    if (car.spec.body) {
+      const [front, rear, half, roof] = car.spec.body;
+      for (const end of [front, rear]) {
+        pair(half * .84, .13, end);
+        pair(half * .81, roof * .54, end);
+        pair(half, .18, end * .62);
+        pair(half, roof * .56, end * .62);
+      }
+      pair(half * .61, roof, front * .15);
+      pair(half * .6, roof, rear * (roof > 1.4 ? .68 : .34));
+      if (roof < 1.1) pair(half * .88, roof * .92, rear * .96);
+    } else if (car.spec.sequential) {
+      pair(.98, .07, -2.57);
+      pair(.97, .27, -2.49);
+      pair(.66, .22, 2.1);
+      pair(.66, 1, 2.18);
+      pair(.24, 1.08, .65);
+      pair(.17, 1, .07);
+      for (const axle of [-1.6, 1.44]) {
+        pair(1, .19, axle);
+        pair(.95, .59, axle);
+      }
+    } else {
+      const front = compact ? -1.68 : -2.16, rear = compact ? 1.61 : 2.1;
+      const roof = compact ? 1.37 : 1.17;
+      for (const end of [front, rear]) {
+        pair(.84, .14, end);
+        pair(.84, compact ? .77 : .64, end);
+        pair(.97, .16, end * .64);
+        pair(.97, compact ? .78 : .65, end * .64);
+      }
+      pair(.62, roof, compact ? -.36 : -.26);
+      pair(.62, roof, compact ? 1.26 : .62);
+      if (!compact) pair(.71, .8, 1.97);
+    }
+    return points;
+  }
+
+  // Solve impulses per unit mass in world coordinates. Off-centre hits
+  // transfer linear momentum into spin through the actual lever arm.
+  function solveBody(car, contacts) {
+    const inverse = Q.conj(car.q);
+    const angularResponse = (r, direction) => {
+      const t = Q.rotate(inverse, V.cross(r, direction));
+      return car.local(t.map((v, i) => v * car.invI[i] * car.mass));
+    };
+    const velocity = r => V.add(car.vel, V.cross(car.w, r));
+    const effectiveMass = (r, dir, dw) => 1 / (1 + V.dot(dir, V.cross(dw, r)));
+    let impact = 0;
+    for (const c of contacts) {
+      const vn = V.dot(velocity(c.r), c.n);
+      impact = Math.max(impact, -vn);
+      c.rotation = angularResponse(c.r, c.n);
+      c.mass = effectiveMass(c.r, c.n, c.rotation);
+      // Restitution fades out for gentle contacts so a stationary roof
+      // does not endlessly bounce under its own weight.
+      c.target = Math.max(0, -vn - 1.25) * (c.tyre ? .45 : .36);
+      c.normal = 0;
+      c.tangent = [0, 0, 0];
+    }
+    // Iterate over the manifold together: two simultaneous roof/axle
+    // contacts should support the body without applying restitution twice.
+    for (let pass = 0; pass < 6; pass++) {
+      for (const c of contacts) {
+        const { n, r } = c;
+        const old = c.normal;
+        c.normal = Math.max(0, old + (c.target - V.dot(velocity(r), n)) * c.mass);
+        car.vel = V.madd(car.vel, n, c.normal - old);
+        car.w = V.madd(car.w, c.rotation, c.normal - old);
+        const v = velocity(r);
+        const slip = V.madd(v, n, -V.dot(v, n));
+        const speed = V.len(slip);
+        if (speed < 1e-7 && c.normal >= old) continue;
+        const dir = V.norm(slip);
+        const scale = effectiveMass(r, dir, angularResponse(r, dir));
+        let next = V.madd(c.tangent, slip, -scale);
+        const limit = c.normal * (c.tyre ? .8 : .53);
+        const magnitude = V.len(next);
+        if (magnitude > limit) next = V.scale(next, limit / magnitude);
+        const change = V.sub(next, c.tangent);
+        car.vel = V.add(car.vel, change);
+        car.w = V.add(car.w, angularResponse(r, change));
+        c.tangent = next;
+      }
+    }
+    // Correct only the residual overlap, separately from momentum.
+    let push = [0, 0, 0];
+    for (const c of contacts) {
+      push = V.madd(push, c.n, Math.max(0, c.depth - V.dot(c.n, push)));
+    }
+    car.pos = V.add(car.pos, push);
+    return impact;
+  }
+
   class Car {
     constructor(spec, world) {
       this.spec = spec; this.world = world;
       this.mass = 1450 * (spec.mass / 33);
-      const L = 4.3, Wd = 1.9, Hh = 1.1, m = this.mass;
+      const [front, rear, half, Hh] = spec.body ?? [-2.15, 2.15, .95, 1.1];
+      const L = rear - front, Wd = half * 2, m = this.mass;
       this.invI = [12 / (m * (Hh * Hh + L * L)), 12 / (m * (Wd * Wd + L * L)), 12 / (m * (Wd * Wd + Hh * Hh))];
       // wheel hubs from the simd (physical units / 64 = shape units), z mirrored into Three.js
       this.wheels = spec.wheels.map((w, i) => ({
@@ -80,7 +190,8 @@
     }
     reset(pos, yaw) {
       this.stunt = null;
-      this.stuntFall = null;
+      this.stuntFall = this.tumble = null;
+      this.bodyImpact = 0;
       this.pos = pos.slice(); this.vel = [0, 0, 0]; this.w = [0, 0, 0];
       this.q = Q.axisAngle([0, 1, 0], yaw);
       this.gear = 1; this.rpm = this.spec.idleRpm; this.shiftTimer = 0; this.steer = 0;
@@ -119,8 +230,13 @@
       return Math.min(.62 / (1 + Math.abs(this.speed) / 32), limit);
     }
     step(dt, inp) {
-      if (this.crashed) return;
+      this.bodyImpact = 0;
       const up = this.local([0, 1, 0]), fwd = this.local([0, 0, -1]), right = this.local([1, 0, 0]);
+      if (!this.stunt && !this.stuntFall && up[1] < .15) this.beginTumble();
+      if (this.tumble) {
+        this.rpm += (this.spec.idleRpm - this.rpm) * (1 - Math.exp(-4 * dt));
+        return this.freeBody(dt);
+      }
       const vLong = V.dot(this.vel, fwd);
       this.speed = vLong;
       // Build lock progressively on a held key or touch. Unwind faster on
@@ -155,12 +271,12 @@
       const engineT = this.torqueAt(Math.min(this.rpm, this.spec.maxRpm)) * this.torqueScale * limiter;
       const throttle = this.shiftTimer > 0 ? 0 : inp.throttle;
       const driveF = engineT * ratio * this.finalDrive / this.radius * 0.85 * throttle * (this.gear === -1 ? -1 : 1);
-      if (this.stuntFall) return this.fall(dt, up, fwd, right);
+      if (this.stuntFall) return this.freeBody(dt);
       if (this.world.stunts?.length) {
         this.stunt ??= root.StuntExStunts.enter(this, this.world.stunts);
         if (this.stunt) {
           root.StuntExStunts.step(this, dt, inp, driveF);
-          if (this.stuntFall) this.fall(dt, up, fwd, right);
+          if (this.stuntFall) this.freeBody(dt);
           return;
         }
       }
@@ -248,31 +364,103 @@
       const dwl = [tl[0] * this.invI[0], tl[1] * this.invI[1], tl[2] * this.invI[2]];
       this.w = V.madd(this.w, this.local(dwl), dt);
       this.w = V.scale(this.w, grounded ? 0.999 : 0.9995);
+      // On a jump, airflow over the wings resists pitch rate. This damps
+      // rotation without forcing an angle or changing the flight path.
+      if (!grounded && this.spec.downforce > 1) {
+        const factor = Math.expm1(-.012 * this.spec.downforce * sp * dt);
+        this.w = V.madd(this.w, right, factor * V.dot(this.w, right));
+      }
       this.pos = V.madd(this.pos, this.vel, dt);
       this.q = Q.integrate(this.q, this.w, dt);
 
       this.bodyCollide(dt, up, fwd, right);
     }
-    // No motor torque or tyre grip in free flight. Preserve the centre of
-    // mass trajectory as the chassis continues rotating around it.
-    fall(dt, up, fwd, right) {
-      const fall = this.stuntFall;
-      fall.time += dt;
+    beginTumble() {
+      if (this.tumble) return;
+      this.stuntFall = this.stunt = null;
+      this.tumble = { time: 0, impacts: 0, quiet: 0, resting: false, lastHit: -Infinity };
+      for (const w of this.wheels) {
+        w.load = w.comp = w.prevComp = w.slip = 0;
+        w.contact = null;
+      }
+    }
+    // The same rigid body moves through the fall, first impact, successive
+    // rebounds and settling. Its origin is below the centre of mass.
+    freeBody(dt) {
+      if (this.tumble?.resting) {
+        if (V.len(this.vel) + V.len(this.w) < .001) return;
+        this.tumble.resting = false;
+        this.tumble.quiet = 0;
+      }
+      // A sub-step must not carry the centre through a deck before the
+      // support points can register contact, even at top speed.
+      if ((V.len(this.vel) + 2.7 * V.len(this.w)) * dt > .24 && dt > .0005) {
+        this.freeBody(dt * .5);
+        if (this.tumble || this.stuntFall) this.freeBody(dt * .5);
+        return;
+      }
+      if (this.stuntFall) this.stuntFall.time += dt;
+      if (this.tumble) this.tumble.time += dt;
       this.airTime += dt;
       const centre = V.add(this.pos, this.local(this.cog));
-      const drag = this.drag * V.len(this.vel) / this.mass;
-      this.vel = V.madd(this.vel, this.vel, -dt * drag);
-      this.vel[1] -= 9.81 * dt;
+      this.vel = V.madd(this.vel, this.vel, -dt * this.drag * V.len(this.vel) / this.mass);
+      this.vel[1] -= G * dt;
       this.q = Q.integrate(this.q, this.w, dt);
       const next = V.madd(centre, this.vel, dt);
       this.pos = V.sub(next, this.local(this.cog));
-      this.speed = V.dot(this.vel, fwd);
-      for (const w of this.wheels) w.spin += w.spinRate * dt;
-      // Check the swept body and the roof/sides against the same triangles
-      // as regular driving. A fall ends on impact, never just on inversion.
-      const hit = this.world.raycast(centre, V.norm(this.vel), V.len(this.vel) * dt);
-      if (hit || next[1] < 0) return this.crash('landing');
-      this.bodyCollide(dt, up, fwd, right);
+      this.speed = V.dot(this.vel, this.local([0, 0, -1]));
+      for (const w of this.wheels) {
+        w.spin += w.spinRate * dt;
+        if (this.tumble) w.spinRate *= Math.exp(-1.6 * dt);
+      }
+      const contacts = [];
+      this.hull ??= bodyPoints(this);
+      for (const p of this.hull) {
+        const r = this.local(p.local);
+        const length = V.len(r);
+        const hit = this.world.raycast(next, V.scale(r, 1 / length), length + .002);
+        if (!hit) continue;
+        const depth = V.dot(V.sub(hit.p, V.add(next, r)), hit.n);
+        if (this.stuntFall) {
+          // On release the tips of the wheels can still graze the curved
+          // deck. An unloading tyre is not a second, incoming impact.
+          const incoming = -V.dot(V.add(this.vel, V.cross(this.w, r)), hit.n);
+          if (depth < 0 || (depth < .05 && incoming < (p.tyre ? 2 : .8))) continue;
+        }
+        contacts.push({ r, n: hit.n, depth, tyre: p.tyre });
+      }
+      if (!contacts.length) {
+        if (this.tumble) this.tumble.quiet = 0;
+        return;
+      }
+      this.beginTumble();
+      const state = this.tumble;
+      const impact = solveBody(this, contacts);
+      if (impact > 1.6 && state.time - state.lastHit > .07) {
+        state.impacts++;
+        state.lastHit = state.time;
+        this.bodyImpact = impact;
+      }
+      this.airTime = 0;
+      const up = this.local([0, 1, 0]);
+      const supported = contacts.some(c => c.tyre && c.normal > 0 &&
+        V.dot(c.n, up) > .96 && Math.abs(V.dot(this.vel, c.n)) < 1.5);
+      // Once the tyres are under the car again, let the suspension,
+      // drivetrain and steering take over at the current pose and speed.
+      if (supported && up[1] > .6 && V.len(V.cross(this.w, up)) < 1.4 && state.time > .12) {
+        this.tumble = null;
+        this.speed = V.dot(this.vel, this.local([0, 0, -1]));
+        for (const wheel of this.wheels) wheel.spinRate = this.speed / this.radius;
+        return;
+      }
+      state.quiet = V.len(this.vel) < .13 && V.len(this.w) < .18 ? state.quiet + dt : 0;
+      if (state.quiet > .3) {
+        state.resting = true;
+        this.vel = [0, 0, 0];
+        this.w = [0, 0, 0];
+        this.speed = 0;
+        for (const w of this.wheels) w.spinRate = 0;
+      }
     }
     // Suspension fully compressed: treat the wheel as a rigid contact. Remove the velocity into the
     // surface at the contact point with an impulse and push the body back out. Stable at loop speeds.
@@ -292,13 +480,15 @@
     // Body against walls: short horizontal probes from the car body; a fast hit is a crash
     bodyCollide(dt, up, fwd, right) {
       const c = V.add(this.pos, this.local([0, 0.45, 0]));
-      const probes = [[fwd, 2.15], [V.scale(fwd, -1), 2.1], [right, 0.95], [V.scale(right, -1), 0.95]];
+      const [front, rear, half] = this.spec.body ?? (this.spec.sequential ? [-2.57, 2.18, 1]
+        : this.spec.numGears === 4 ? [-1.68, 1.61, .97] : [-2.16, 2.1, .97]);
+      const probes = [[fwd, -front], [V.scale(fwd, -1), rear], [right, half], [V.scale(right, -1), half]];
       for (const [d, len] of probes) {
         const hit = this.world.raycast(c, d, len);
         if (!hit || Math.abs(V.dot(hit.n, up)) > 0.7) continue;
         const into = -V.dot(this.vel, hit.n);
         if (into > 0) {
-          if (this.stuntFall || into > 14) { this.crash('wall'); return; }
+          if (into > 14) { this.crash('wall'); return; }
           this.vel = V.madd(this.vel, hit.n, into * 1.3);
         }
         this.pos = V.madd(this.pos, hit.n, (len - hit.t) * 0.9);
@@ -307,8 +497,8 @@
       const roof = this.world.raycast(c, up, 0.85);
       if (roof) this.crash('roof');
     }
-    crash(why) { this.crashed = why; this.vel = [0, 0, 0]; this.w = [0, 0, 0]; }
-    get kmh() { return (this.stuntFall ? V.len(this.vel) : Math.abs(this.speed)) * 3.6; }
+    crash() { this.beginTumble(); }
+    get kmh() { return (this.stuntFall || this.tumble ? V.len(this.vel) : Math.abs(this.speed)) * 3.6; }
   }
 
   root.StuntsPhysics = { Car, CollisionWorld, SCALE, SURF_ROAD, SURF_DIRT, SURF_ICE, SURF_GRASS };

@@ -37,6 +37,23 @@
   function buildCollision(assets, layout) {
     const W = new P.CollisionWorld(6);
     W.stunts = layout.stunts || [];
+    // The guardrails must still be solid when a car is no longer following
+    // the ribbon. Trace the same edges as the rendered guardrails.
+    for (const { frames } of W.stunts) {
+      for (const offset of [-7.9, 7.9]) {
+        let last, top;
+        for (const f of frames) {
+          const base = V.madd(f.centre, f.right, offset);
+          const edge = V.madd(base, f.up, .75);
+          if (last) {
+            W.add(last, base, edge, P.SURF_ROAD);
+            W.add(last, edge, top, P.SURF_ROAD);
+          }
+          last = base;
+          top = edge;
+        }
+      }
+    }
     for (const p of layout.place) {
       const sh = assets.shapes[p.shape]; if (!sh) continue;
       if (p.kind === 'fence') continue;
@@ -128,7 +145,7 @@
       this.car.reset(this.startPos, this.startYaw);
       this.safe = { pos: this.startPos.slice(), yaw: this.startYaw, t: 0 };
       this.time = 0; this.acc = 0; this.mode = this.practice ? 'drive' : 'countdown'; this.count = 3.2;
-      this.visited = new Set(); this.leftStart = false; this.crashTimer = 0;
+      this.visited = new Set(); this.leftStart = false;
       this.nextCheckpoint = 0;
       this.recoveredAt = -Infinity;
       this.rec = []; this.replay = null; this.penalty = 0;
@@ -211,7 +228,10 @@
       }
       const driving = this.mode === 'drive';
       const inp = driving ? this.input() : { steer: 0, throttle: 0, brake: 1, reverse: false };
-      if (this.quickRecovery && driving && (!this.car.pos.every(Number.isFinite) || !this.car.q.every(Number.isFinite))) {
+      // Only a corrupt simulation state needs automatic recovery. Leaving
+      // the road or coming to rest upside down is part of the race.
+      if (this.quickRecovery && driving && (!this.car.pos.every(Number.isFinite) || !this.car.q.every(Number.isFinite) ||
+          !this.car.vel.every(Number.isFinite) || !this.car.w.every(Number.isFinite))) {
         this.recover(true); return;
       }
       const before = this.car.pos;
@@ -222,21 +242,11 @@
         this.acc -= DT;
       }
       if (driving) this.time += dt;
-      const falling = this.car.stuntFall;
-      if (this.quickRecovery && driving && (this.car.crashed || (!this.car.stunt && !falling &&
-          (this.car.local([0, 1, 0])[1] < 0.15 || (this.course?.length && this.farFromCourse()))))) {
-        this.recover(true);
-        return;
-      }
       // record at 30 Hz for replays
       if (!this.practice && this.mode !== 'countdown' &&
           (this.rec.length === 0 || this.time - this.rec[this.rec.length - 1].t >= 1 / 30)) this.rec.push(this.snapshot());
-      if (falling) return;
-      if (this.car.crashed && !this.quickRecovery) {
-        if (!this.crashTimer) { this.crashTimer = 2.2; this.hud.msg('CRASHED'); this.audio && this.audio.crash(); }
-        this.crashTimer -= dt;
-        if (this.crashTimer <= 0) { this.crashTimer = 0; this.recover(); this.hud.msg(''); }
-      } else if (driving) {
+      if (this.car.stuntFall || this.car.tumble) return;
+      if (driving) {
         if (this.checkpoints?.length) { this.checkGate(before, this.car.pos); return; }
         const [c, r] = this.tile(), key = c + ',' + r;
         if (this.roadTiles.has(key)) this.visited.add(key);
@@ -265,8 +275,10 @@
       this.hud.msg('FINISH  ' + fmt(total) + (isBest ? '  NEW BEST' : '') + '\nEnter: watch replay · Esc: race again');
     }
     snapshot() {
-      const fall = this.car.stuntFall;
+      const { stuntFall: fall, tumble } = this.car;
       return { t: this.time, pos: this.car.pos.slice(), q: this.car.q.slice(), steer: this.car.steer, spin: this.car.wheels.map(w => w.spin), kmh: this.car.kmh, rpm: this.car.rpm, gear: this.car.gear, crashed: !!this.car.crashed,
+        recoveredAt: this.recoveredAt,
+        tumble: tumble ? { time: tumble.time, impacts: tumble.impacts, resting: tumble.resting } : null,
         stunt: this.car.stunt ? { section: this.car.stunt.section, distance: this.car.stunt.distance } : null,
         stuntFall: fall ? { section: fall.section, distance: fall.distance, time: fall.time } : null };
     }
@@ -282,24 +294,26 @@
       while (R.i < rec.length - 1 && rec[R.i + 1].t <= R.t) R.i++;
       while (R.i > 0 && rec[R.i].t > R.t) R.i--;
       const a = rec[R.i], b = rec[Math.min(R.i + 1, rec.length - 1)];
-      // Recovery teleports to the last safe checkpoint. Never interpolate
-      // through the scenery between the last airborne pose and the restart.
-      const reset = a.stuntFall && !b.stuntFall;
+      // Only a return to a checkpoint breaks the trajectory. First contact,
+      // subsequent impacts and settling back on the wheels are continuous.
+      const reset = a.recoveredAt !== b.recoveredAt;
       const k = !reset && b.t > a.t ? Math.max(0, Math.min(1, (R.t - a.t) / (b.t - a.t))) : 0;
       this.car.pos = V.lerp(a.pos, b.pos, k); this.car.q = Q.slerp(a.q, b.q, k); this.car.steer = a.steer;
-      // The exact loss of contact can lie between two samples. Keep the
-      // section and the orientation continuously available to every camera.
-      const release = b.stuntFall && !a.stuntFall ? b.t - b.stuntFall.time : Infinity;
-      const falling = a.stuntFall || (R.t >= release ? b.stuntFall : null);
-      this.car.stuntFall = falling ? { ...falling, time: a.stuntFall
-        ? a.stuntFall.time + ((b.stuntFall?.time ?? a.stuntFall.time) - a.stuntFall.time) * k
-        : R.t - release } : null;
+      // Both loss of contact and first impact can occur between samples.
+      const phase = (from, to) => {
+        if (from) return { ...from, time: from.time + (to ? to.time - from.time : b.t - a.t) * k };
+        if (!to || reset) return null;
+        const time = R.t - (b.t - to.time);
+        return time >= 0 ? { ...to, time } : null;
+      };
+      this.car.tumble = phase(a.tumble, b.tumble);
+      this.car.stuntFall = this.car.tumble ? null : phase(a.stuntFall, b.stuntFall);
       const guide = b.stunt || b.stuntFall;
-      this.car.stunt = !falling && a.stunt && guide ? { section: a.stunt.section,
-        distance: a.stunt.distance + (guide.distance - a.stunt.distance)*k } : null;
+      this.car.stunt = !this.car.tumble && !this.car.stuntFall && a.stunt ? { section: a.stunt.section,
+        distance: a.stunt.distance + ((guide?.distance ?? a.stunt.distance) - a.stunt.distance)*k } : null;
       this.car.wheels.forEach((w, i) => w.spin = a.spin[i] + (b.spin[i] - a.spin[i]) * k);
       this.car.speed = (a.kmh + (b.kmh - a.kmh) * k) / 3.6;
-      if (falling) {
+      if (this.car.stuntFall || this.car.tumble) {
         // The airborne speedometer reads the magnitude of world velocity.
         // Its direction follows the trajectory even while the car tumbles.
         const path = V.sub(b.pos, a.pos);
@@ -312,9 +326,45 @@
     // Sync the car model and camera
     present(camera, dt) {
       const car = this.car, m = this.model;
-      const fall = car.stuntFall;
-      if (this.wasFalling && !fall) this.chase = this.chaseDir = this.tvCam = null;
-      this.wasFalling = !!fall;
+      const tumble = car.tumble, replay = this.mode === 'replay' ? this.replay : null;
+      const now = replay ? replay.t : this.time;
+      const recoveredAt = replay ? this.rec[replay.i].recoveredAt : this.recoveredAt;
+      if (this.cameraRecovery !== recoveredAt || this.cameraReplay !== replay ||
+          (replay && Math.abs(now - this.cameraTime) > .2)) {
+        this.chase = this.chaseDir = this.tvCam = this.tumbleView = this.resumeView = this.lastFlight = this.lastPose = null;
+      }
+      this.cameraTime = now;
+      this.cameraReplay = replay;
+      this.cameraRecovery = recoveredAt;
+      const body = V.add(car.pos, Q.rotate(car.q, car.cog));
+      if (this.resumeView && (this.resumeView.view !== this.view || now - this.resumeView.at >= .75 ||
+          now < this.resumeView.at || car.stunt || car.stuntFall || tumble)) this.resumeView = null;
+      if (!tumble) {
+        if (this.tumbleView && !car.stuntFall && !car.stunt && this.tumbleView.view === this.view) {
+          const arm = V.sub(camera.position.toArray(), body);
+          const q = camera.quaternion.toArray();
+          this.resumeView = { at: now, view: this.view, distance: V.len(arm), fov: camera.fov,
+            q: this.view === 'cockpit' ? Q.mul(Q.conj(car.q), q) : q };
+          if (this.view === 'orbit') this.orbitA = Math.atan2(arm[2], arm[0]);
+        }
+        this.tumbleView = null;
+        this.lastFlight = car.stuntFall;
+        this.lastPose = car.q;
+      } else if (!this.tumbleView) {
+        // Keep the approach direction after first contact. On replay seeks
+        // recover it from the last pre-impact pose, not the current spin.
+        if (replay) {
+          let i = replay.i;
+          while (i >= 0 && this.rec[i].tumble) i--;
+          const before = this.rec[i];
+          this.lastFlight = before?.recoveredAt === recoveredAt ? before?.stuntFall : null;
+          this.lastPose = before?.recoveredAt === recoveredAt ? before?.q : null;
+        }
+        const f = Q.rotate(this.lastPose ?? car.q, [0, 0, -1]);
+        const yaw = Math.atan2(f[0], -f[2]);
+        this.tumbleView = { fall: this.lastFlight, heading: [Math.sin(yaw), 0, -Math.cos(yaw)] };
+      }
+      const fall = car.stuntFall ?? this.tumbleView?.fall;
       this.stuntSection = fall?.section ?? car.stunt?.section;
       this.stuntView = fall ? 1 : car.stunt ? Math.min(1, car.stunt.distance/16, (this.stuntSection.length-car.stunt.distance)/16) : 0;
       m.position.set(...car.pos);
@@ -339,7 +389,7 @@
       if (this.mode === 'replay') {
         const { i, t } = this.replay;
         const a = this.rec[i], b = this.rec[i + 1];
-        if (b && b.t > a.t && !(a.stuntFall && !b.stuntFall)) {
+        if (b && b.t > a.t && a.recoveredAt === b.recoveredAt) {
           this.visualSteer = a.steer + (b.steer - a.steer) * Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
         }
       }
@@ -354,9 +404,32 @@
       const worldUp = [0, 1, 0];
       const twistRadius = section?.kind === 'roll'
         ? (section.frames[Math.floor(section.frames.length / 2)].centre[1] - section.frames[0].centre[1]) / 2 : 0;
-      const seconds = fall?.time ?? 0;
+      const seconds = fall ? fall.time + (tumble?.time ?? 0) : 0;
       const ease = t => t * t * (3 - 2 * t);
       const airborne = ease(Math.min(1, Math.max(0, (seconds - .16) / 1.1)));
+      const impact = tumble ? ease(Math.min(1, tumble.time / .45)) : 0;
+      // Check from inside the body towards the lens. A driver ducking under
+      // the roof must stay inside the car even on an elevated upside-down road.
+      const safeEye = (eye, inside = false) => {
+        // After rolling upright the car can still be alongside a rail.
+        if (!tumble && !fall && !this.resumeView && this.view !== 'chase') return eye;
+        eye = eye.slice();
+        eye[1] = Math.max(inside ? .16 : .7, eye[1]);
+        const beam = V.sub(eye, body), length = V.len(beam);
+        if (length < .01) return eye;
+        const dir = V.scale(beam, 1 / length), pad = inside ? .16 : .4;
+        const hit = this.collision.raycast(body, dir, length + pad);
+        if (!hit) return eye;
+        if (!inside && hit.t < 4) {
+          // A rail beside the car would force a very close shot. Slide the
+          // arm along its surface first, maintaining a view of the whole car.
+          const alt = V.madd(eye, hit.n, pad - V.dot(V.sub(eye, hit.p), hit.n));
+          const arm = V.sub(alt, body);
+          if (alt[1] >= .7 && V.len(arm) > 4 &&
+              !this.collision.raycast(body, V.norm(arm), V.len(arm) + .1)) return alt;
+        }
+        return V.madd(body, dir, Math.max(0, hit.t - pad));
+      };
       // When the car leaves its guide, keep the moving cameras on the
       // inside of the road. Project only the obstructed part of their arm.
       const clearDeck = eye => {
@@ -388,10 +461,10 @@
         const a = frames[i - 1], b = frames[i];
         const t = Math.max(0, Math.min(1, (fall.distance - a.distance) / (b.distance - a.distance)));
         const departure = Q.slerp(a.q, b.q, t);
-        // On an early drop, look past the entrance rail from the open
-        // side. Further up, face the other way to avoid the exit ramp.
+        // Look diagonally down the open space between the two approach
+        // rails instead of filming across either rail at ground level.
         const forward = section.kind === 'loop'
-          ? V.scale(frames[0].right, fall.distance < section.length / 3 ? -1 : 1)
+          ? V.norm(V.madd(frames[0].forward, frames[0].right, -.5))
           : frames[0].forward;
         const level = Q.fromAxes(V.cross(forward, worldUp), worldUp, V.scale(forward, -1));
         // An orbit around a twisting deck must not roll a second time
@@ -420,27 +493,40 @@
         const dip = (1 - 2 * horizon) * Math.tan(fov * Math.PI / 360);
         const loop = section?.kind === 'loop' ? follow : 0;
         fov += Math.min(110 - fov, 9 + 14 * portrait) * loop;
-        const seat = formula ? [0, 1.23, .02] : [-.23, car.modelId === 'sprint' ? 1.5 : 1.38, .12];
-        const eye = V.add(car.pos, Q.rotate(car.q, seat));
-        if (fall) eye[1] = Math.max(.18, eye[1]);
-        // A driver keeps their gaze on the landing as the chassis pitches.
+        const seat = formula ? [0, 1.23, .02] : [car.modelId === 'prototype' ? 0 : -.23,
+          car.spec.body ? car.spec.body[3] + .16 : car.modelId === 'sprint' ? 1.5 : 1.38, .12];
+        const eye = safeEye(V.add(car.pos, Q.rotate(car.q, seat)), true);
+        // The F6 nose and front axle are part of the 3D model. Keep the
+        // eye fixed relative to them and the wheel through takeoff and landing.
+        const fixed = formula || tumble;
         const tilt = Math.max(-.19, Math.min(.19, f[1] * .64));
-        const headUp = V.norm(V.lerp(rideUp, up, .75));
-        const heading = V.norm([f[0], tilt + (f[1] - tilt) * follow, f[2]]);
-        const lead = this.visualSteer * Math.min(formula ? .09 : .25 + .09 * portrait, Math.max(0, car.kmh) / 180) * (1 - follow);
+        const headUp = fixed ? up : V.norm(V.lerp(rideUp, up, .75));
+        const heading = fixed ? f : V.norm([f[0], tilt + (f[1] - tilt) * follow, f[2]]);
+        const lead = fixed ? 0 : this.visualSteer * Math.min(.25 + .09 * portrait, Math.max(0, car.kmh) / 180) * (1 - follow);
         const gaze = V.madd(heading, V.cross(heading, headUp), lead);
         // Look further along the rising road in a loop. A barrel roll keeps
         // the usual sight line down the asphalt while the world turns around it.
-        const pitch = dip * (1 - loop * .55) * (1 - airborne * .45);
+        const pitch = dip * (1 - loop * .55) * (formula ? 1 : 1 - airborne * .45);
         camera.position.set(...eye);
         camera.up.set(...headUp);
         camera.lookAt(...V.add(eye, V.madd(gaze, headUp, -pitch)));
       } else if (this.view === 'chase') {
         // Remove the normal heading lag before rotating over the top. A
         // trailing camera in world coordinates would cut through the road.
-        const yaw = section ? section.frames[0].forward : V.norm([f[0], 0, f[2]]);
+        const yaw = section ? section.frames[0].forward : this.tumbleView?.heading ?? V.norm([f[0], 0, f[2]]);
         this.chaseDir = this.chaseDir ? V.norm(V.lerp(this.chaseDir, yaw, 1 - Math.exp(-dt * 8))) : yaw;
-        const want = V.madd(V.madd(car.pos, this.chaseDir, -7.5), worldUp, 2.4);
+        // A car landing between the two rails can drive out underneath the
+        // loop. Raise the arm before the curved approach obscures the car.
+        let underLoop = 0;
+        if (!section) for (const stunt of this.collision.stunts ?? []) {
+          if (stunt.kind !== 'loop') continue;
+          const top = stunt.frames[Math.floor(stunt.frames.length / 2)];
+          const delta = V.sub(body, top.centre), start = stunt.frames[0];
+          const edge = Math.max(Math.abs(V.dot(delta, start.forward)), Math.abs(V.dot(delta, start.right)) - 3);
+          underLoop = Math.max(underLoop, ease(Math.max(0, Math.min(1, (18 - edge) / 8))));
+        }
+        const height = 2.4 + Math.max(impact * 1.6, underLoop * 4.8);
+        const want = V.madd(V.madd(V.lerp(car.pos, body, impact), this.chaseDir, -7.5), worldUp, height);
         if (!this.chase || V.len(V.sub(this.chase, want)) > 30) this.chase = want;
         this.chase = V.lerp(this.chase, want, 1 - Math.exp(-dt * 14));
         let eye = this.chase;
@@ -448,7 +534,7 @@
         if (section) {
           // Lift over the exit rail as the falling chassis reaches the ground.
           const lift = section.kind === 'loop' ? airborne * Math.max(0, 3 - car.pos[1] * .6) : 0;
-          let mount = V.madd(V.madd(car.pos, forward, -7.7), rideUp, 3.8 + lift);
+          let mount = V.madd(V.madd(V.lerp(car.pos, body, impact), forward, -7.7), rideUp, 3.8 + lift);
           if (section.kind === 'roll') {
             // Move towards the twist axis so the rotating edge of the road
             // cannot sweep through the camera when driving near either rail.
@@ -459,10 +545,15 @@
           }
           eye = V.lerp(eye, mount, follow);
         }
-        camera.position.set(...clearDeck(eye));
+        eye = safeEye(clearDeck(eye));
+        if (tumble && fall) {
+          this.chase = eye;
+          this.chaseDir = V.norm([forward[0], 0, forward[2]]);
+        }
+        camera.position.set(...eye);
         camera.up.set(...rideUp);
-        const target = V.madd(V.madd(car.pos, V.lerp(this.chaseDir, forward, follow), 3 - follow), rideUp, .9);
-        camera.lookAt(...V.lerp(target, car.pos, airborne));
+        const target = V.madd(V.madd(car.pos, V.lerp(this.chaseDir, forward, follow), 3 - follow - 2*underLoop), rideUp, .9);
+        camera.lookAt(...V.lerp(V.lerp(target, car.pos, airborne), body, impact));
       } else if (jump) {
         // Film from inside the line of flags. Hold the camera's height as
         // the car takes off, so the gap to the landing is visible.
@@ -470,9 +561,9 @@
         const right = V.cross(jump.forward, worldUp);
         const eye = V.madd(V.madd(V.madd(jump.start, jump.forward, along + 13), right, 6), worldUp, 5.4);
         this.tvCam = null;
-        camera.position.set(...eye);
+        camera.position.set(...safeEye(eye));
         camera.up.set(...worldUp);
-        camera.lookAt(...V.madd(car.pos, worldUp, 1));
+        camera.lookAt(...V.lerp(V.madd(car.pos, worldUp, 1), body, impact));
         fov = camera.aspect < .85 ? 48 : 36;
       } else if (this.view === 'tv' && section) {
         // A fixed side camera can see the inside of the entire loop. The
@@ -492,11 +583,12 @@
           if (fall) eye = clearDeck(V.lerp(eye, V.madd(V.madd(car.pos, start.forward, 12), worldUp, 2), airborne));
           halfHeight = Math.max(5, 3.6 / camera.aspect);
         }
-        this.tvCam = null;
+        eye = safeEye(eye);
+        this.tvCam = tumble ? eye : null;
         camera.position.set(...eye);
         camera.up.set(...worldUp);
         camera.lookAt(...target);
-        fov = 2 * Math.atan(halfHeight / V.len(V.sub(eye, target))) * 180 / Math.PI;
+        fov = Math.min(90, 2 * Math.atan(halfHeight / V.len(V.sub(eye, target))) * 180 / Math.PI);
       } else if (this.view === 'tv') {
         const target = V.add(car.pos, [0, 0.8, 0]);
         const sees = c => {
@@ -508,7 +600,7 @@
           const sorted = this.tvCams.slice().sort((a, b) => V.len(V.sub(a, target)) - V.len(V.sub(b, target)));
           this.tvCam = sorted.slice(0, 12).find(sees) || V.add(target, [12, 8, 12]);
         }
-        camera.position.set(...this.tvCam); camera.up.set(0, 1, 0); camera.lookAt(...V.add(car.pos, [0, 0.8, 0]));
+        camera.position.set(...safeEye(this.tvCam)); camera.up.set(0, 1, 0); camera.lookAt(...V.lerp(target, body, impact));
         fov = Math.max(12, Math.min(55, 2 * Math.atan(6 / Math.max(1, V.len(V.sub(this.tvCam, car.pos)))) * 180 / Math.PI));
       } else {
         this.orbitA = (this.orbitA || 0) + dt * 0.25;
@@ -518,9 +610,29 @@
           const relative = Q.mul(mountQ, Q.conj(section.frames[0].q));
           arm = V.lerp(arm, Q.rotate(relative, arm), follow);
         }
-        camera.position.set(...clearDeck(V.add(car.pos, arm)));
+        camera.position.set(...safeEye(clearDeck(V.add(V.lerp(car.pos, body, impact), arm))));
         camera.up.set(...rideUp);
-        camera.lookAt(...V.madd(car.pos, rideUp, .6 * follow));
+        camera.lookAt(...V.lerp(V.madd(car.pos, rideUp, .6 * follow), body, impact));
+      }
+      if (this.tumbleView) this.tumbleView.view = this.view;
+      // Regaining tyre contact should not cause a camera cut. Rotate the
+      // exterior arm around the car rather than moving through the body.
+      const resume = this.resumeView;
+      if (resume) {
+        const t = ease((now - resume.at) / .75);
+        const q = camera.quaternion.toArray();
+        if (this.view === 'cockpit') {
+          camera.quaternion.set(...Q.slerp(Q.mul(car.q, resume.q), q, t));
+        } else {
+          const eye = camera.position.toArray(), length = V.len(V.sub(eye, body));
+          const target = V.lerp(body, V.add(eye, Q.rotate(q, [0, 0, -length])), t);
+          const rot = Q.slerp(resume.q, q, t);
+          const arm = Q.rotate(rot, [0, 0, resume.distance + (length - resume.distance) * t]);
+          camera.position.set(...safeEye(V.add(target, arm)));
+          camera.up.set(...Q.rotate(rot, worldUp));
+          camera.lookAt(...target);
+        }
+        fov = resume.fov + (fov - resume.fov) * t;
       }
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
       this.hud.update(this);

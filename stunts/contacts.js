@@ -9,7 +9,11 @@
     formula: { half: [1, .53, 2.41], centre: [0, .55, -.23] },
   };
   function box(car) {
-    const shape = shapes[car.modelId] || shapes.apex;
+    let shape = shapes[car.modelId] || shapes.apex;
+    if (car.spec?.body) {
+      const [front, rear, half, roof] = car.spec.body;
+      shape = { half: [half, roof / 2, (rear - front) / 2], centre: [0, roof / 2, (front + rear) / 2] };
+    }
     return {
       centre: V.add(car.pos, car.local(shape.centre)),
       axes: [car.local([1, 0, 0]), car.local([0, 1, 0]), car.local([0, 0, 1])],
@@ -59,6 +63,10 @@
   }
 
   function apply(car, axes, shift, change, yaw) {
+    if (car.tumble && V.dot(change, change) > 1e-6) {
+      car.tumble.resting = false;
+      car.tumble.quiet = 0;
+    }
     car.pos = V.add(car.pos, shift);
     car.vel = V.add(car.vel, change);
     car.w = V.madd(car.w, axes[1], yaw);

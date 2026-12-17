@@ -39,7 +39,7 @@ test('free driving starts immediately and can pass the finish repeatedly without
 for (const [id, track] of [
   ...[...Object.values(StuntExTracks), StuntExCustomTrack.build(StuntExCustomTrack.template()),
     StuntExCustomTrack.build(StuntExCustomTrack.stuntTemplate())]
-    .flatMap(track => ['apex', 'sprint', 'formula'].map(id => [id, track])),
+    .flatMap(track => ['apex', 'sprint', 'formula', 'rally', 'muscle', 'turbo', 'roadster', 'prototype'].map(id => [id, track])),
 ]) test(id + ' finishes ' + track.name, async t => {
   const game = await loadRace(id, 'auto', track);
   const path = track.path;
@@ -150,13 +150,13 @@ test('coasting with too little kinetic energy rolls back down the loop without a
 });
 
 for (const kind of ['loop', 'roll']) {
-  test('braking on the ' + kind + ' unloads the tyres, preserves momentum and falls until impact', async () => {
+  test('braking on the ' + kind + ' preserves momentum through free flight, impact and rollover', async () => {
     const game = await loadRace('apex', 'auto', StuntExTracks.hochofen);
     game.practiceStart = StuntExTracks.hochofen.practice[kind];
     game.restart();
     game.keys.add('ArrowUp');
-    let release, drop = 0, airborne = 0;
-    for (let i = 0; i < 20 * 240 && !game.penalty; i++) {
+    let release, drop = 0, airborne = 0, spinAfter = 0, rebound = 0, firstHit, impacts = 0;
+    for (let i = 0; i < 31 * 240; i++) {
       const car = game.car;
       if (car.stunt?.distance > (kind === 'loop' ? 32 : 40)) {
         game.keys.delete('ArrowUp');
@@ -164,6 +164,14 @@ for (const kind of ['loop', 'roll']) {
       }
       const before = car.vel.slice(), spin = car.w.slice();
       game.update(1 / 240);
+      if (car.tumble) {
+        firstHit ??= game.time;
+        game.keys.clear();
+        spinAfter += V.len(car.w) / 240;
+        impacts = Math.max(impacts, car.tumble.impacts);
+        rebound = Math.max(rebound, car.vel[1]);
+      }
+      if (firstHit && game.time - firstHit >= 15) break;
       if (!car.stuntFall) continue;
       assert.equal(car.stunt, null);
       assert.ok(car.wheels.every(w => w.load === 0));
@@ -179,9 +187,24 @@ for (const kind of ['loop', 'roll']) {
       airborne = car.stuntFall.time;
     }
     assert.ok(drop > 8 && airborne > 1);
+    assert.ok(impacts >= 2 && rebound > .5, 'multiple contacts and a positive rebound');
+    assert.ok(spinAfter > Math.PI, 'non-central impact produces a tumble');
+    assert.ok(game.time - firstHit >= 15);
+    assert.equal(game.recoveredAt, -Infinity);
+    assert.equal(game.penalty, 0);
+    assert.ok(V.len(V.sub(game.car.pos, game.startPos)) > 10);
+    if (game.car.tumble) {
+      assert.equal(game.car.tumble.resting, true);
+      assert.equal(game.car.kmh, 0);
+    } else {
+      assert.ok(game.car.wheels.some(w => w.load > 0));
+    }
+    game.onKey({ code: 'KeyR', preventDefault() {} }, true);
     assert.equal(game.penalty, 3);
     assert.deepEqual(game.car.pos, game.startPos);
     assert.equal(game.car.stuntFall, null);
+    assert.equal(game.car.tumble, null);
+    game.update(.05);
     const sample = game.rec.find(s => s.stuntFall?.time > .5);
     assert.ok(sample);
     game.hud.replay = () => {};
@@ -190,6 +213,14 @@ for (const kind of ['loop', 'roll']) {
     assert.equal(game.car.stuntFall.section.kind, kind);
     assert.ok(Math.abs(game.car.kmh - sample.kmh) < .001);
     assert.deepEqual(game.car.pos, sample.pos);
+    const bounce = game.rec.find(s => s.tumble?.impacts >= 2);
+    game.updateReplay(bounce.t - sample.t);
+    assert.equal(game.car.tumble.impacts, bounce.tumble.impacts);
+    assert.ok(V.len(V.sub(game.car.pos, bounce.pos)) < .001);
+    const [last, reset] = game.rec.slice(-2);
+    game.replay.t = (last.t + reset.t) / 2;
+    game.updateReplay(0);
+    assert.deepEqual(game.car.pos, last.pos, 'R must not interpolate across the map');
   });
 }
 
@@ -258,7 +289,7 @@ test('A/Z shift a manual gearbox through neutral and reverse without steering; a
   assert.ok(auto.car.gear > 1, 'automatic upshift');
 });
 
-test('unstable and off-course cars immediately recover to the last level checkpoint and drive away', async () => {
+test('only R returns a finite overturned or off-course car to the last safe checkpoint', async () => {
   const game = await loadRace('apex');
   const gate = StuntExTrack.checkpoints[0];
   game.mode = 'drive';
@@ -266,14 +297,21 @@ test('unstable and off-course cars immediately recover to the last level checkpo
   assert.equal(game.nextCheckpoint, 1);
   const safe = game.safe.pos.slice();
   assert.equal(safe[2], gate.z);
-  game.audio = {crash() { assert.fail('an automatic recovery must be silent'); }};
-  for (const accident of ['inverted', 'wall', 'offCourse', 'invalid']) {
-    if (accident === 'inverted') game.car.q = Q.axisAngle([0, 0, 1], Math.PI);
-    if (accident === 'wall') game.car.crash('wall');
-    if (accident === 'offCourse') game.car.pos[0] += 850;
-    if (accident === 'invalid') game.car.pos[2] = NaN;
+  for (const accident of ['inverted', 'offCourse']) {
+    game.keys.clear();
+    game.car.pos[0] += 850;
+    if (accident === 'inverted') {
+      game.car.pos[1] = 2.7;
+      game.car.q = Q.axisAngle([0, 0, 1], Math.PI);
+    }
     const penalty = game.penalty;
-    game.update(1 / 60);
+    const previous = game.recoveredAt;
+    for (let i = 0; i < 600; i++) game.update(1 / 60);
+    assert.equal(game.penalty, penalty);
+    assert.equal(game.recoveredAt, previous);
+    assert.ok(V.len(V.sub(game.car.pos, safe)) > 800);
+    if (accident === 'inverted') assert.equal(game.car.tumble?.resting, true);
+    game.onKey({code:'KeyR', preventDefault() {}}, true);
     assert.deepEqual(game.car.pos, safe);
     assert.equal(game.car.crashed, false);
     assert.equal(game.mode, 'drive');
@@ -283,4 +321,7 @@ test('unstable and off-course cars immediately recover to the last level checkpo
     assert.ok(game.car.speed > 2);
     assert.equal(game.penalty, penalty + 3, 'one intervention per incident');
   }
+  game.car.pos[2] = NaN;
+  game.update(1 / 60);
+  assert.deepEqual(game.car.pos, safe, 'invalid numerical state remains recoverable');
 });

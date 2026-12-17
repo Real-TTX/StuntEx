@@ -105,11 +105,13 @@
       this.braking = true;
       this.lastGateAt = 0;
       this.recoveries = 0;
+      this.recovery = null;
     }
 
     // Advance the active segment only as the vehicle reaches its end. At the
     // finish, wrap the steering target but not the scored lap distance.
     locate() {
+      if (this.car.stuntFall || this.recovery) return this.line[this.index];
       if (this.car.stunt) {
         this.index = this.car.stunt.index;
         return this.line[this.index];
@@ -125,7 +127,8 @@
 
     input(player) {
       if (this.finishTime !== null) return { steer: 0, throttle: 0, brake: .65 };
-      if (this.car.stuntFall) return { steer: 0, throttle: 0, brake: 0 };
+      if (this.car.stuntFall || this.car.tumble) return { steer: 0, throttle: 0, brake: 0 };
+      if (this.recovery) return { steer: 0, throttle: 0, brake: .65 };
       const car = this.car, p = this.locate();
       const relative = V.sub(player.pos, car.pos);
       const gap = V.len(relative);
@@ -181,32 +184,60 @@
       while (this.time + step <= time + 1e-8) this.advanceStep(step, player);
     }
 
+    recover(player) {
+      this.car.reset(this.safe.pos, this.safe.yaw);
+      if (player.vel) root.StuntExContacts.clearSpawn(this.car, player);
+      this.nextCheckpoint = this.safe.nextCheckpoint || 0;
+      const gate = this.checkpoints[this.nextCheckpoint - 1];
+      this.index = gate ? Math.max(0, this.line.findIndex(p => p.x === gate.x && p.z === gate.z)) : 0;
+      this.lastGateAt = this.time;
+      this.recoveries++;
+      this.recovery = null;
+      this.tick = 0;
+    }
+
+    settling(interrupted, player) {
+      const tumble = this.car.tumble;
+      if (!this.recovery && (interrupted || tumble)) {
+        // Landing on four wheels cannot make up for an unpassed overhead gate.
+        const missed = interrupted && this.checkpoints.slice(this.nextCheckpoint).some(g => g.section === interrupted.section);
+        this.recovery = { since: this.time, settled: null, missed };
+      }
+      const recovery = this.recovery;
+      if (!recovery) return false;
+      if (!tumble && !recovery.missed) {
+        this.recovery = null;
+        this.tick = 0;
+        return false;
+      }
+      // Give the rebound time to play out. Keep a short pause at rest and
+      // allow a fresh impulse to wake the car. Bound the wait on a long slope.
+      if (tumble && !tumble.resting) recovery.settled = null;
+      else recovery.settled ??= this.time;
+      const elapsed = this.time - recovery.since;
+      const still = recovery.settled !== null && this.time - recovery.settled >= .7;
+      if ((elapsed >= 2 && still) || elapsed >= 7) this.recover(player);
+      return true;
+    }
+
     advanceStep(dt, player) {
       // Both cars and contacts run at 240 Hz. Steering decisions remain at 60 Hz.
       this.time += dt;
       if (this.time < this.driver.reaction) return null;
       if (this.tick++ % 4 === 0) this.control = this.input(player);
       this.braking = this.control.brake > .08;
-      const before = this.car.pos;
+      const before = this.car.pos, fall = this.car.stuntFall, stunt = this.car.stunt;
       this.car.step(dt, this.control);
       const hit = player.vel ? root.StuntExContacts.resolve(player, this.car) : null;
       if (this.finishTime !== null || (this.car.stuntFall && !this.car.crashed)) return hit;
+      // Leaving a rail and hitting a neighbouring surface can occur in one tick.
+      if (this.settling(fall || (this.car.tumble && stunt), player)) return hit;
       const checkpoint = this.nextCheckpoint;
       // Share the same course validation, including guided checkpoint crossings.
       root.StuntsGame.Game.prototype.checkGate.call(this, before, this.car.pos);
       if (this.nextCheckpoint !== checkpoint || this.car.stunt) this.lastGateAt = this.time;
       if (!this.car.stunt && (this.car.crashed || this.time - this.lastGateAt > 12 || this.car.local([0, 1, 0])[1] < .15)) {
-        this.car.reset(this.safe.pos, this.safe.yaw);
-        if (player.vel) root.StuntExContacts.clearSpawn(this.car, player);
-        this.nextCheckpoint = this.safe.nextCheckpoint || 0;
-        this.index = this.nextCheckpoint ? this.line.findIndex(p => {
-          const gate = this.checkpoints[this.nextCheckpoint - 1];
-          return p.x === gate.x && p.z === gate.z;
-        }) : 0;
-        if (this.index < 0) this.index = 0;
-        this.lastGateAt = this.time;
-        this.recoveries++;
-        this.tick = 0;
+        this.recover(player);
       }
       return hit;
     }

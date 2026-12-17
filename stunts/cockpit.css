@@ -20,6 +20,36 @@
 .stuntex-cockpit[data-model="formula"], .shift-overlay[data-model="formula"] {
   --shell: #1756bf;
   --shell-light: #ffd447;
+  --lamp: var(--car-accent, #ffcb36);
+}
+:is(.stuntex-cockpit, .shift-overlay)[data-model="rally"] {
+  --shell: #1857ae;
+  --shell-shadow: #0b315f;
+  --shell-light: #f3f6fa;
+  --lamp: #a7deff;
+}
+:is(.stuntex-cockpit, .shift-overlay)[data-model="muscle"] {
+  --shell: var(--car-accent, #ff822c);
+  --shell-shadow: #9a380c;
+  --shell-light: #ffce8d;
+  --lamp: #ffbd6b;
+}
+:is(.stuntex-cockpit, .shift-overlay)[data-model="turbo"] {
+  --shell: #6941b7;
+  --shell-shadow: #271649;
+  --shell-light: var(--car-accent, #b28aff);
+  --lamp: #94eeff;
+}
+:is(.stuntex-cockpit, .shift-overlay)[data-model="roadster"] {
+  --shell: #16664c;
+  --shell-shadow: #0c3729;
+  --shell-light: var(--car-accent, #40cd96);
+  --lamp: #ffe2af;
+}
+:is(.stuntex-cockpit, .shift-overlay)[data-model="prototype"] {
+  --shell: #da2632;
+  --shell-light: #fff3e1;
+  --lamp: var(--car-accent, #ff4848);
 }
 .dashboard { position: relative; }
 .shift-overlay {
@@ -33,12 +63,12 @@
   transition: opacity .16s ease, transform .16s ease;
   filter: drop-shadow(0 3px 4px #070d1866);
 }
-.shift-overlay[data-model="formula"] { width: min(120%, 46vh); }
+.shift-overlay:is([data-model="formula"], [data-model="prototype"]) { width: min(120%, 46vh); }
 .shift-overlay.changing { opacity: 1; transform: none; transition-duration: .06s; }
-.stuntex-cockpit[data-model="formula"] { height: min(27%, 39vw, 330px); }
-.cockpit-view:has([data-model="formula"])::before,
-.cockpit-view:has([data-model="formula"])::after,
-.stuntex-cockpit[data-model="formula"] ~ .rear-mirror::before { display: none; }
+.stuntex-cockpit:is([data-model="formula"], [data-model="prototype"]) { height: min(27%, 39vw, 330px); }
+.cockpit-view:has([data-model="formula"], [data-model="roadster"])::before,
+.cockpit-view:has([data-model="formula"], [data-model="roadster"])::after,
+.stuntex-cockpit:is([data-model="formula"], [data-model="roadster"]) ~ .rear-mirror::before { display: none; }
 .stuntex-cockpit[hidden] { display: none; }
 .stuntex-cockpit svg {
   display: block;

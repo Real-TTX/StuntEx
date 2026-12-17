@@ -33,11 +33,18 @@
       const slip = car.crashed ? 0 : Math.max(...car.wheels.map(w => w.load > 0 ? w.slip : 0));
       this.skid.gain.setTargetAtTime(slip > 0.3 && Math.abs(car.speed) > 3 ? 0.035 : 0, t, 0.04);
     }
-    crash() {
+    impact(strength) {
       if (!this.ctx || this.muted) return;
       const C = this.ctx, g = C.createGain(), s = C.createBufferSource();
-      s.buffer = this.noise.buffer; g.gain.setValueAtTime(0.25, C.currentTime); g.gain.exponentialRampToValueAtTime(0.001, C.currentTime + 1.2);
-      s.connect(g); g.connect(this.master); s.start(); s.stop(C.currentTime + 1.3);
+      const filter = C.createBiquadFilter(), t = C.currentTime;
+      s.buffer = this.noise.buffer;
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(500 + 1600 * strength, t);
+      filter.frequency.exponentialRampToValueAtTime(115, t + .11);
+      g.gain.setValueAtTime(.42 * strength, t);
+      g.gain.exponentialRampToValueAtTime(.001, t + .08 + .25 * strength);
+      s.connect(filter); filter.connect(g); g.connect(this.master);
+      s.start(); s.stop(t + .35);
     }
   }
   root.StuntsAudio = StuntsAudio;

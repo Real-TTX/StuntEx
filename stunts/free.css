@@ -45,6 +45,13 @@ h1 { margin: 0 0 7px; font-size: 16px; font-weight: 750; line-height: 1.15; over
 .commands { display: flex; gap: 6px; }
 .command { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 5px; min-height: 42px; padding: 0 12px; font-size: 13px; font-weight: 700; pointer-events: auto; }
 .command:hover, .menu-actions button:hover, .touch button:hover { border-color: var(--amber); }
+#reset-car {
+  position: absolute; top: calc(100% + 7px); left: 0;
+  min-height: 44px; padding: 5px 10px; color: var(--amber);
+  border-color: #ffce7580; z-index: 3; touch-action: manipulation;
+}
+#reset-car:hover { border-color: var(--amber); background: #192025; }
+#reset-car kbd { font: 700 14px var(--mono); color: #242525; background: var(--amber); padding: 3px 6px; border-radius: 3px; }
 .pause-icon { width: 9px; height: 12px; border-inline: 3px solid currentColor; }
 .camera-icon { position: relative; width: 14px; height: 10px; border: 1.5px solid currentColor; border-radius: 2px; }
 .camera-icon::after { content: ""; position: absolute; width: 4px; height: 4px; top: 1.5px; left: 3.5px; border: 1px solid currentColor; border-radius: 50%; }
