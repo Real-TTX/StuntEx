@@ -87,12 +87,12 @@ function context() {
     createLinearGradient() { return gradient; }, fillText(label) { labels.push(label); } };
   for (const method of ['beginPath', 'closePath', 'arc', 'clip', 'rect', 'roundRect',
     'clearRect', 'fillRect', 'fill', 'stroke', 'setLineDash', 'moveTo', 'lineTo', 'bezierCurveTo',
-    'quadraticCurveTo', 'rotate', 'scale', 'translate', 'drawImage']) c[method] = () => {};
+    'quadraticCurveTo', 'transform', 'rotate', 'scale', 'translate', 'drawImage']) c[method] = () => {};
   return c;
 }
 
 global.THREE = require('../vendor/three/three.min.js');
-for (const name of ['windshield', 'bonnet', 'driver-controls', 'cabin']) require('../stunts/' + name + '.js');
+for (const name of ['windshield', 'bonnet', 'driver-controls', 'road-dash', 'race-dash', 'cabin']) require('../stunts/' + name + '.js');
 
 function renderFixture(t) {
   const textures = [];
@@ -202,4 +202,54 @@ test('mirrors look back to opposite sides, stagger renders and restore WebGL sta
   assert.equal(renderer.shadowMap.autoUpdate, true);
   assert.equal(renderer.autoClear, true);
   cabin.destroy();
+});
+
+test('road cars keep the complete selector low on the centre tunnel through every gear and resize', t => {
+  const { camera, world, renderer } = renderFixture(t);
+  const landscape = { width: 844, height: 390, safe: { left: 44, right: 44 }, slots: {} };
+  const layouts = new Set();
+  for (const info of StuntExCars.filter(v => !v.sequential)) {
+    for (const manual of [true, false]) {
+      const panel = new StuntExCockpit();
+      const car = { ...vehicle(info, manual), q: [0, 0, 0, 1], local: v => v };
+      panel.update(car, 0);
+      const cabin = new StuntExCabin(panel);
+      cabin.render(renderer, world, camera, 1, wide);
+      const { shifter } = cabin.controls;
+      const screen = cabin.scene.getObjectByName('readout');
+      layouts.add([screen.position.x, screen.position.y, screen.geometry.parameters.width,
+        screen.geometry.parameters.height].join('/'));
+      const stick = shifter.getObjectByName('Selector');
+      const selector = shifter.getObjectByName('Console');
+      let now = 1;
+      for (const size of [wide, landscape, tall]) {
+        const height = size.height - (size.slots.deck?.h || 0);
+        const project = point => {
+          const v = point.project(cabin.eye);
+          return { x: (1 + v.x) / 2, y: (1 - v.y) * size.height / (2 * height) };
+        };
+        const slots = new Set();
+        for (let gear = -1; gear <= info.gears; ++gear) {
+          car.gear = gear;
+          panel.update(car, ++now);
+          panel.update(car, now + .45, gear % 2 ? -.5 : .5);
+          cabin.render(renderer, world, camera, now * 1000, size);
+          const center = project(shifter.getWorldPosition(new THREE.Vector3()));
+          assert.ok(center.y > .9 && center.y < .97 && center.x > .58 && center.x < .8, info.id);
+          const lever = project(stick.getWorldPosition(new THREE.Vector3()));
+          assert.ok(lever.y > .84 && lever.y < 1 && lever.x > .57 && lever.x < .89, info.id);
+          slots.add(stick.position.toArray().join());
+          // Bottom corners of the gear readout and top row of the H gate.
+          for (const x of [-32, 32]) for (const y of [-69, 57]) {
+            const corner = project(selector.localToWorld(new THREE.Vector3(x, y, 7)));
+            assert.ok(corner.y > .8 && corner.y < 1, info.id + ' ' + JSON.stringify(corner));
+          }
+        }
+        assert.equal(slots.size, manual ? info.gears + 2 : 3);
+      }
+      cabin.destroy();
+      panel.destroy();
+    }
+  }
+  assert.equal(layouts.size, 6);
 });

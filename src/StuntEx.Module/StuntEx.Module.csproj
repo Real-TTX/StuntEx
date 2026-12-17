@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>StuntEx</RootNamespace>
-    <Version>0.13.0</Version>
+    <Version>0.14.0</Version>
     <StaticWebAssetBasePath>stuntex</StaticWebAssetBasePath>
   </PropertyGroup>
 
@@ -20,7 +20,7 @@
     <EmbeddedResource Include="../../stunts/track-editor.html" LogicalName="StuntEx.editor.html" />
     <GameAsset Include="math.js;physics.js;assets.js;world.js;audio.js;game.js;free-scenery.js;free-track.js;free-assets.js;free.js;free.css" />
     <GameAsset Include="garage.css;garage.js;free-world.js;cockpit.js;race-hud.js;track-editor.css;track-editor.js;track-editor-data.js" />
-    <GameAsset Include="bonnet.js;windshield.js;driver-controls.js;cabin.js" />
+    <GameAsset Include="bonnet.js;windshield.js;driver-controls.js;road-dash.js;race-dash.js;cabin.js" />
     <GameAsset Include="cars.js;car-model.js;showroom.js;rivals.js;grid.js;touch.js;contacts.js;stunt-course.js" />
     <Content Include="@(GameAsset->'../../stunts/%(Identity)')"
              Link="wwwroot/%(Filename)%(Extension)" ContentRoot="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../stunts/'))" CopyToPublishDirectory="PreserveNewest" />

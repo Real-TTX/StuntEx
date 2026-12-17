@@ -5,7 +5,7 @@
 // the driver's eye. +Y is up, the car looks along -Z.
 (function (root) {
   const T = root.THREE;
-  const black = 0x0b1016, rubber = 0x24282d, steel = 0x88919a, silver = 0xd5d5c9;
+  const black = 0x0b1016, rubber = 0x24282d, silver = 0xd5d5c9;
   const group = (parent, x, y, z) => {
     const node = new T.Group();
     node.position.set(x, y, z);
@@ -66,21 +66,17 @@
         vertexColors: true, shininess: 28, specular: 0x34363b
       }), 0, 0, 0);
     }
-    return { slab, disc, ring, finish };
+    return { slab, disc, ring, part, finish };
   }
 
   function dashboard(scene, panel) {
-    const { model, accent } = panel;
-    const rally = model === 'rally', lido = model === 'roadster', v8 = model === 'muscle';
-    const turbo = model === 'turbo', sprint = model === 'sprint', proto = model === 'prototype';
-    const paint = lido ? 0x9c5c37 : rally ? 0x394857 : turbo ? 0x211e31 : sprint ? 0x36434a : rubber;
-    const trim = lido || v8 ? silver : rally ? steel : accent;
+    const { sequential } = panel;
     const deck = group(scene, 0, -.441, -.786);
     deck.rotation.x = -.48;
-    const cluster = group(deck, proto ? 0 : -.086, .006, .008);
+    const cluster = group(deck, sequential ? 0 : -.086, .006, .008);
     const fixed = casting(deck), pod = casting(cluster);
     const needles = [], screens = [];
-    function surface(node, kind, x, y, z, w, h, px, py, live = false, round = false) {
+    function surface(node, kind, x, y, z, w, h, px, py, live = false, round = false, paint) {
       const canvas = document.createElement('canvas');
       canvas.width = T.MathUtils.ceilPowerOfTwo(px); canvas.height = T.MathUtils.ceilPowerOfTwo(py);
       const c = canvas.getContext('2d');
@@ -94,124 +90,20 @@
       face.name = kind;
       const draw = () => {
         c.save();
-        root.StuntExInstrumentFace(kind, c, panel);
+        if (paint) paint(c, panel);
+        else root.StuntExInstrumentFace(kind, c, panel);
         c.restore();
         map.needsUpdate = true;
       };
       if (live) screens.push({ kind, draw });
       else draw();
     }
-    function gauge(kind, x, y, r) {
-      const rim = lido || v8 ? silver : rally ? black : steel;
-      pod.disc(black, x, y, .039, r + .009, .067);
-      pod.ring(rim, x, y, .038, r + .004, .0045);
-      surface(cluster, kind, x, y, .04, r * 2, r * 2, 256, 256, false, true);
-      const needle = group(cluster, x, y, .042);
-      const bar = new T.BoxGeometry(.0028, r, .001).translate(0, r * .36, 0);
-      mesh(needle, bar, new T.MeshBasicMaterial({ color: 0xff4a22 }), 0, 0, 0);
-      pod.disc(rubber, x, y, .045, .007, .005);
-      pod.disc(silver, x, y, .046, .003, .002);
-      needles.push({ kind, needle });
-    }
-    function display(x, y, width, height) {
-      pod.slab(turbo ? 0x544275 : steel, x, y, .024, width + .012, height + .012, .038, .006);
-      pod.slab(black, x, y, .028, width + .008, height + .008, .005, .004);
-      surface(cluster, 'readout', x, y, .029, width, height, 320, 176, true);
-    }
-    function vent(x, y, round) {
-      if (round) {
-        fixed.disc(black, x, y, .022, .057, .025);
-        fixed.ring(trim, x, y, .02, .055, .004);
-      } else {
-        fixed.slab(steel, x, y, .012, .149, .085, .019, .008);
-        fixed.slab(black, x, y, .018, .14, .078, .01, .006);
-      }
-      for (let i = -3; i <= 3; ++i) {
-        const w = round ? Math.sqrt(.0025 - (i * .012) ** 2) * 2 : .13;
-        fixed.slab(0x414951, x, y + i * .011, .026, w, .004, .009);
-      }
-      fixed.slab(silver, x, y, .032, .027, .009, .006);
-    }
-    function switches(x, y) {
-      for (let i = 0; i < 4; ++i) {
-        const dx = x + (i - 1.5) * .041;
-        fixed.disc(steel, dx, y, .014, .016, .018);
-        fixed.disc(black, dx, y, .02, .013, .008);
-        fixed.slab(silver, dx, y + (i % 2 ? .007 : -.007), .043, .005, .016, .026);
-        fixed.slab(i % 2 ? 0xd63e33 : 0x38d798, dx, y - .025, .014, .016, .005, .006);
-      }
-    }
-    function consoleFace(kind, x, y, w, h, px, py) {
-      fixed.slab(black, x, y, .025, w + .01, h + .012, .036, .008);
-      surface(deck, kind, x, y, .026, w, h, px, py, kind === 'trip');
-    }
-
-    // Deep cowl, padded lip and inset passenger fascia. Side trim runs well
-    // past the door pillars so it still closes the dash during head movement.
-    const top = proto ? .055 : rally ? .067 : turbo ? .077 : .061;
-    fixed.slab(black, 0, top - .188, -.03, 2.1, .36, .135, .016);
-    fixed.slab(paint, 0, top - .176, 0, 2.01, .345, .074, .008);
-    fixed.slab(0x171b20, 0, top - .009, .006, 1.998, .013, .08, .005);
-    fixed.slab(trim, 0, top - .021, .009, 1.99, .003, .008);
-    if (!rally) {
-      surface(deck, v8 ? 'wood' : 'trim', 0, top - .1, .0065, 1.96, .15, 1024, 112);
+    // The race cars carry their instruments on the wheel. The other six
+    // have a separate binnacle immediately behind it.
+    if (sequential) {
+      root.StuntExRaceDash({ deck, fixed, panel, surface });
     } else {
-      fixed.slab(steel, 0, -.035, .0065, 1.92, .146, .009);
-      for (let i = -6; i <= 6; ++i) for (const y of [.029, -.098]) {
-        fixed.disc(rubber, i * .121, y, .01, .0045, .004);
-      }
-    }
-    fixed.slab(trim, 0, -.112, .009, 1.95, .004, .009);
-    if (proto) {
-      for (const s of [-1, 1]) {
-        fixed.slab(black, .32 * s, -.024, .012, .211, .109, .022, .024);
-        switches(.32 * s, -.012);
-        vent(.535 * s, -.036, false);
-        fixed.slab(accent, .33 * s, .041, .019, .174, .007, .01);
-      }
-    } else {
-      const round = lido || v8 || sprint;
-      vent(-.403, -.019, round);
-      if (v8 || lido || sprint) vent(.599, -.049, true);
-      else if (!rally) vent(.623, -.054, false);
-      if (turbo || rally) consoleFace('trip', .43, .001, .196, .097, 228, 110);
-      else if (sprint || v8) consoleFace('radio', .425, -.023, .204, .083, 227, 88);
-      else if (lido) switches(.428, -.02);
-      else consoleFace('buttons', .426, -.028, .179, .078, 188, 76);
-      if (rally) {
-        switches(-.57, -.055);
-        fixed.slab(0x192028, .637, -.034, .019, .146, .114, .048, .008);
-        for (let i = 0; i < 5; ++i) for (let j = 0; j < 3; ++j) {
-          const x = .588 + i * .024, y = -.062 + j * .028;
-          fixed.slab(black, x, y, .021, .021, .025, .009);
-          fixed.slab([0xcc2929, 0xf3a720, 0x265ea1][(i + j) % 3], x, y, .026, .016, .02, .006);
-          fixed.slab(silver, x, y + .003, .027, .011, .004, .003);
-        }
-      }
-      else consoleFace('badge', -.575, -.07, .138, .035, 300, 58);
-
-      if (turbo) {
-        pod.slab(0x181824, 0, .009, .017, .406, .187, .089, .047);
-        for (const s of [-1, 1]) for (let i = 0; i < 8; ++i) {
-          pod.slab(i % 3 ? steel : accent, .151 * s, .054 - .013 * i, .025, .04, .005, .01);
-        }
-        display(0, .014, .218, .102);
-      } else if (sprint || rally) {
-        pod.slab(paint, .006, .004, .009, .349, .167, .084, rally ? .012 : .049);
-        pod.slab(black, .006, .004, .014, .33, .149, .012, .018);
-        const dir = rally ? 1 : -1;
-        gauge('rpm', .084 * dir, -.003, .064);
-        display(-.066 * dir, .01, .125, .067);
-      } else {
-        if (!lido) {
-          pod.slab(v8 ? 0x2d211b : 0x242831, 0, 0, .013, .399, .18, .088, v8 ? .021 : .067);
-          pod.slab(black, 0, 0, .018, .38, .158, .019, v8 ? .015 : .051);
-        }
-        const offset = v8 ? .123 : .119;
-        gauge('speed', -offset, lido ? .003 : -.009, v8 ? .051 : .049);
-        gauge('rpm', offset, lido ? .003 : -.009, v8 ? .051 : .049);
-        display(0, .014, .114, .058);
-      }
+      root.StuntExRoadDash({ deck, fixed, panel, surface, cluster, pod, needles, mesh, group });
       pod.finish();
     }
     fixed.finish();
@@ -223,8 +115,9 @@
           needle.rotation.z = -root.StuntExDialAngle(reading);
         }
         for (const screen of screens) {
-          const key = screen.kind === 'trip' ? Math.floor(panel.lastTick * 10) + '/' + Math.floor(panel.rpm * 14 / panel.limit)
-            : [panel.speed, panel.gear, panel.pulse > .28, Math.ceil((panel.rpm / panel.limit - (turbo ? 0 : .25)) * (turbo ? 32 : 16))].join('/');
+          const rev = Math.min(1, panel.rpm / panel.limit);
+          const key = screen.kind === 'trip' ? Math.floor(panel.lastTick * 10) + '/' + Math.ceil(rev * 14)
+            : [panel.speed, panel.gear, panel.pulse > .28, Math.ceil(rev * 32)].join('/');
           if (screen.key !== key) { screen.draw(); screen.key = key; }
         }
       }
@@ -261,24 +154,30 @@
       this.bonnet = bonnet;
       if (bonnet) this.scene.add(bonnet);
       this.controls = root.StuntExDriverControls(this.panel);
-      this.dash = model === 'formula' ? null : dashboard(this.scene, this.panel);
+      this.dash = dashboard(this.scene, this.panel);
       const { wheel, shifter } = this.controls;
       this.driver = group(this.scene, 0, 0, 0);
-      wheel.position.set(sequential ? 0 : -.067, sequential ? -.335 : -.407, -.595);
+      wheel.position.set(sequential ? 0 : -.067, sequential ? -.335 : model === 'turbo' ? -.418 : -.407, -.595);
       wheel.rotation.x = sequential ? -.5 : -.39;
       this.driver.add(wheel);
       if (shifter) {
-        shifter.position.set(.206, -.367, -.656);
-        shifter.rotation.set(-.56, -.27, 0, 'YXZ');
-        // The console tapers below the selector into the transmission tunnel.
+        // The gate is on the sloping tunnel below the climate controls.
+        // Leave the linkage and the lever full size along the normal.
+        shifter.position.set(.198, -.398, -.62);
+        shifter.rotation.set(-1.295, -.142, 0, 'YXZ');
+        shifter.scale.set(.84, .68, .98);
         const tunnel = casting(shifter);
-        const upholstery = model === 'roadster' ? 0x754028 : model === 'muscle' ? 0x542619 : 0x20232b;
-        tunnel.slab(black, 0, -.063, -.019, .19, .311, .169, .025);
-        tunnel.slab(upholstery, 0, -.064, -.013, .184, .304, .008, .021);
+        const trim = { roadster: 0x84442a, muscle: 0x492416, rally: 0x273753,
+          sprint: 0x203c3e, apex: 0x31171a, turbo: 0x302a48 }[model];
+        tunnel.slab(black, 0, -.05, -.018, .211, .324, .156, .019);
+        tunnel.slab(trim, 0, -.05, -.012, .201, .312, .011, .018);
+        for (const sign of [-1, 1]) {
+          tunnel.slab(model === 'roadster' || model === 'muscle' ? silver : rubber,
+            sign * .095, -.04, -.005, .006, .274, .011);
+        }
         tunnel.finish();
         this.driver.add(shifter);
       }
-
     }
 
     fit({ width, height, slots, safe }) {
@@ -322,9 +221,9 @@
       this.mirrors.scale.x = shellWidth;
       if (this.bonnet) this.bonnet.scale.x = shellWidth;
       this.driver.scale.x = correction;
-      if (this.dash) {
-        this.dash.deck.scale.x = Math.max(1, correction);
-        this.dash.cluster.scale.x = .94 * Math.min(1, correction);
+      if (!this.panel.sequential) {
+        this.dash.deck.scale.x = Math.max(.84, correction);
+        this.dash.cluster.scale.x = .94 * correction / this.dash.deck.scale.x;
       }
     }
 
@@ -352,7 +251,7 @@
       this.fit(display);
       const { car, rotation, speed, model } = this.panel;
       this.controls.update(this.panel);
-      this.dash?.update();
+      this.dash.update();
       // The sun follows the circuit, including rolls. Keep the open F6 eye
       // rigidly aligned with its real front axle in the main scene.
       this.rotation.fromArray(car.q).invert();

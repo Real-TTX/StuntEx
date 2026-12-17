@@ -451,97 +451,165 @@
     ]);
   }
 
+  // The trim, lighting and selector cap follow each interior's materials.
+  const consoles = {
+    apex:     { face: 0x343d46, rim: 0x787f82, lamp: '#ff5b43', corner: 15 },
+    muscle:   { face: 0x754028, rim: 0xbfb5a4, lamp: '#ffbf58', corner: 8 },
+    roadster: { face: 0xe7d8b8, rim: 0xbca77e, lamp: '#a4e3bf', corner: 43 },
+    turbo:    { face: 0x241d37, rim: 0x7d52b2, lamp: '#c19aff', corner: 3 },
+    sprint:   { face: 0x24292b, rim: 0x157e7d, lamp: '#78fcdc', corner: 5 },
+    rally:    { face: 0x305585, rim: 0x222c35, lamp: '#ffe266', corner: 3 },
+  };
+
+  function surround(parts, model, { rim, lamp, corner }) {
+    const T = root.THREE;
+    const wedge = model === 'turbo';
+    const frame = wedge ? shape(T, [[-51, 79], [51, 79], [82, 44], [75, -57], [50, -76],
+      [-50, -76], [-75, -57], [-82, 44]]) : rounded(T, 162, 155, corner + 5);
+    parts.solid(frame, 0, 0, -13, 8, 3.4, model === 'roadster' ? 0x704128 : leather);
+    if (!wedge) parts.pad(0, 0, -5, 154, 148, 3, corner, rim, polished, 2.2);
+    if (model === 'muscle') {
+      // Twin chrome rails frame the varnished wood. Keep both strips
+      // outside the actual cut-outs in the gate plate.
+      for (const sign of [-1, 1]) {
+        parts.bar([sign * 68, 67, 4], [sign * 68, -67, 4], 3.8, alloy, polished);
+        for (let i = 0; i < 7; ++i) {
+          const x = sign * (51 + i * 2);
+          parts.bar([x, 65, 3.5], [x + sign, -65, 3.5], .55, i % 2 ? 0x592913 : 0x93542b);
+        }
+      }
+    } else if (model === 'roadster') {
+      for (const sign of [-1, 1]) {
+        parts.bar([sign * 62, -45, 4], [sign * 62, 45, 4], 3.3, 0x295449, polished);
+        parts.bolt(sign * 62, 35, 7);
+        parts.bolt(sign * 62, -35, 7);
+      }
+    } else if (model === 'sprint') {
+      for (const x of [-65, 65]) {
+        parts.pad(x, 0, 3.5, 12, 132, 2, 2, black);
+        for (let k = -7; k <= 7; k++) parts.bar([x - 5, k * 8, 6], [x + 5, k * 8, 6], 1.7, steel, matte, 5);
+        parts.pad(x, 0, 7, 11, 3, .5, 1, lamp, illuminated, .25);
+      }
+    } else if (model === 'rally') {
+      for (const sign of [-1, 1]) {
+        parts.pad(61 * sign, 0, 3.5, 14, 131, 2, 4, 0x142637);
+        for (const y of [-56, 0, 56]) parts.bolt(sign * 61, y, 7, 5);
+        for (const y of [-1, 1]) parts.pad(sign * 61, y * 30, 7, 4, 34, 1, 1, lamp, illuminated, .2);
+      }
+    } else if (wedge) {
+      for (const sign of [-1, 1]) {
+        for (const d of [0, 7]) {
+          parts.bar([sign * (53 + d), -49, 4], [sign * (62 + d), 32, 4], 1.8, lamp, illuminated);
+          parts.bar([sign * (62 + d), 32, 4], [sign * (53 + d), 44, 4], 1.8, lamp, illuminated);
+        }
+      }
+    } else {
+      for (const x of [-62, 62]) {
+        parts.bolt(x, 56, 4, 4);
+        parts.bolt(x, -56, 4, 4);
+        for (let i = 0; i < 3; i++) parts.bar([x - 4, i * 10 - 16, 4], [x + 4, i * 10 - 5, 4], 2.1, lamp, illuminated);
+      }
+    }
+    return wedge ? shape(T, [[-48, 73], [48, 73], [75, 43], [69, -52], [49, -71],
+      [-49, -71], [-69, -52], [-75, 43]]) : rounded(T, 145, 141, corner);
+  }
+
+  function gripCap(knob, { manual, model }, { lamp }) {
+    const T = root.THREE;
+    const vintage = model === 'muscle' || model === 'roadster';
+    const rally = model === 'rally';
+    const racing = model === 'turbo' || model === 'apex';
+    knob.disc(0, 0, -3, 4, 33, alloy, polished, 18);
+    knob.disc(0, 0, 7, 5, 14, vintage ? alloy : black, polished);
+    knob.disc(0, 0, 21, 7, 5, alloy, polished);
+    if (!manual) {
+      if (vintage) {
+        const color = model === 'muscle' ? 0xf0dec0 : 0x874223;
+        knob.bar([-22, 0, 33], [22, 0, 33], 10.5, color, polished, 16);
+        for (const x of [-1, 1]) knob.bar([x * 19, 0, 33], [x * 24, 0, 33], 11.5, alloy, polished, 16);
+      } else if (racing) {
+        knob.solid(shape(T, [[-19, 9], [19, 9], [24, 2], [15, -9], [-15, -9], [-24, 2]]),
+          0, 0, 23, 16, 2, black);
+        knob.pad(0, 2, 41, 31, 4, 1, 1, lamp, illuminated, .3);
+      } else {
+        knob.pad(0, 0, 23, 38, 17, 15, 5, rally ? 0x103870 : leather, matte, 2);
+        for (const y of [-5, 0, 5]) knob.pad(0, y, 40, 31, 2, 1, .7, y ? steel : lamp, y ? matte : illuminated, .3);
+      }
+      return 0;
+    }
+    if (vintage || model === 'apex') {
+      const color = model === 'muscle' ? 0xffe6be : model === 'roadster' ? 0xa65726 : 0x414951;
+      knob.add(new T.SphereGeometry(14, 20, 12).translate(0, 0, 34), color, polished);
+      knob.disc(0, 0, 44, 9.5, 3, vintage ? alloy : lamp, polished);
+      knob.disc(0, 0, 47, 8, 1.5, black);
+      return 48.5;
+    }
+    const top = rally ? 46 : 41;
+    knob.disc(0, 0, 23, 11, top - 23, rally ? 0x154997 : leather, matte, rally ? 12 : 8);
+    knob.disc(0, 0, top - 9, 11.6, 5, lamp, polished, 12);
+    knob.disc(0, 0, top, 10, 2, black, matte);
+    return top + 2;
+  }
+
   function shiftConsole(parts, panel) {
     const T = root.THREE;
-    const { model, manual, accent } = panel;
-    const vintage = model === 'roadster' || model === 'muscle';
-    const sports = model === 'rally' || model === 'turbo';
-    const cut = model === 'turbo';
-    const frame = cut ? shape(T, [[-63, 81], [63, 81], [81, 63], [81, -63], [63, -81],
-      [-63, -81], [-81, -63], [-81, 63]]) : rounded(T, 162, 162, vintage ? 27 : 14);
-    parts.solid(frame, 0, 0, -13, 8, 3.4, leather);
-    if (!cut) parts.pad(0, 0, -5, 154, 156, 3, vintage ? 23 : 12, vintage ? 0x754527 : steel, polished, 2.2);
-    const plate = cut ? shape(T, [[-60, 75], [60, 75], [74, 61], [74, -61], [60, -75],
-      [-60, -75], [-74, -61], [-74, 61]]) : rounded(T, 149, 151, vintage ? 23 : 12);
+    const { model, manual } = panel;
+    const style = consoles[model], accent = style.lamp;
+    const plate = surround(parts, model, style);
     plate.holes.push(gateHole(T, panel));
-    const tint = vintage ? 0xa39e92 : sports ? 0x46525e : 0x7d8896;
+    const tint = style.face;
     // Brushed faces pick up the dashboard's cool underside and the bright
     // top edge of the windscreen. The bevel still catches the moving sun.
     const top = new T.ExtrudeGeometry(plate, { depth: 6, bevelThickness: 1.5, bevelSize: 1.4,
       bevelSegments: 2, curveSegments: 7 }).translate(0, 0, -4);
     const normals = top.attributes.normal, vertices = top.attributes.position;
     const brush = new Float32Array(vertices.count * 3);
-    const surface = new T.Color(tint);
+    const surface = new T.Color(tint), lip = new T.Color(model === 'roadster' ? 0x51402f : alloy);
     for (let i = 0; i < vertices.count; ++i) {
       const y = vertices.getY(i), x = vertices.getX(i);
       const reflection = .83 + .22 * Math.sin((y - x * .26) * .072) + .1 * y / 75;
-      const light = normals.getZ(i) > .95 ? reflection : normals.getY(i) + .95;
-      brush.set([surface.r * light, surface.g * light, surface.b * light], i * 3);
+      const edge = normals.getZ(i) < .95;
+      const cutout = edge && Math.abs(x) < 52 && Math.abs(y) < 47;
+      const light = edge ? .94 + .42 * normals.getY(i) : reflection;
+      const color = cutout ? lip : surface;
+      brush.set([color.r * light, color.g * light, color.b * light], i * 3);
     }
     top.setAttribute('color', new T.BufferAttribute(brush, 3));
     parts.add(top, tint, matte);
     // Black floor below the through-cut and a separate raised, illuminated
     // gear readout mean both manual and automatic shifts stay legible.
     parts.pad(0, 0, .1, 108, 93, .3, 5, 0x020202, matte, 0);
-    for (const x of [-62, 62]) for (const y of [-61, 61]) parts.bolt(x, y, 3.5, 4);
-    if (sports) for (const x of [-67, 67]) parts.pad(x, 0, 3.5, 2, 88, 1, 1, accent, illuminated, .2);
-    if (manual) {
-      for (const x of [-60, 60]) {
-        for (let j = 0; j < 5; j++) {
-          const y = 16 - j * 8;
-          parts.bar([x - 3, y - 2, 3.8], [x + 3, y + 2, 3.8], .9, steel, polished, 4);
-        }
-      }
-    }
-    const ink = sports ? '#f5f4ed' : '#090d13';
+    const lightFace = model === 'roadster';
+    const ink = lightFace ? '#142a20' : '#ffffff';
     display(parts.node, 0, 0, 4, 144, 144, 384, 384, c => {
       if (manual) {
         for (const [gear, [x, y]] of Object.entries(panel.positions)) {
           if (gear === '0') continue;
-          text(c, gear === '-1' ? 'R' : gear, 192 + x * gateScale * 384 / 144, y < 0 ? 77 : 303,
-            40, gear === '-1' ? sports ? '#ff805b' : '#95170a' : ink, '900');
+          const reverse = gear === '-1';
+          text(c, reverse ? 'R' : gear, 192 + x * gateScale * 384 / 144, y < 0 ? 57 : 304,
+            54, reverse ? lightFace ? '#921909' : '#ffba82' : ink, '900');
         }
       } else {
-        for (const [i, label] of ['R', 'N', 'D'].entries()) text(c, label, 66, 192 + (i - 1) * 92, 56, ink);
+        for (const [i, label] of ['R', 'N', 'D'].entries()) text(c, label, 87, 192 + (i - 1) * 102, 62, ink, '900');
       }
-      text(c, manual ? 'M   /   ' + panel.count : 'AUTO', 193, 367, 24, ink);
     });
-    parts.pad(0, 64, 3.5, 78, 16, 2, 5, black);
-    const readout = display(parts.node, 0, 64, 7, 73, 15, 256, 64);
+    // The status window sits along the driver edge so the lever can lean
+    // towards the dashboard in the upper slots without covering it.
+    parts.pad(0, -60, 3.5, 65, 18, 2, 4, black);
+    const readout = display(parts.node, 0, -60, 7, 63, 18, 192, 64);
     if (!manual) {
-      parts.pad(44, 0, 3, 22, 89, 3, 5, black);
-      for (let i = 0; i < panel.count; i++) parts.pad(44, -32 + i * 16, 7, 14, 8, .8, 1, steel, matte, .4);
+      parts.pad(38, 0, 3, 21, 89, 3, 4, black);
+      for (let i = 0; i < panel.count; i++) parts.pad(38, -32 + i * 16, 7, 14, 8, .8, 1, steel, matte, .4);
     }
 
     const stick = group(parts.node, 'Selector');
     const knob = new Parts(stick, true);
-    knob.disc(0, 0, -3, 4, 43, alloy, polished, 18);
-    knob.disc(0, 0, 8, 5, 21, sports ? steel : black, matte);
-    knob.disc(0, 0, 28, 8, 6, alloy, polished);
-    if (!manual) {
-      knob.pad(0, 0, 34, 49, 18, 22, 7, leather, matte, 3);
-      knob.pad(0, 0, 57, 42, 15, 3, 5, black);
-      knob.pad(0, 3, 61, 33, 2, 1, .7, accent, illuminated, .3);
-    } else if (sports || model === 'sprint') {
-      knob.disc(0, 0, 31, 11, 28, leather, matte, 14);
-      knob.disc(0, 0, 48, 11.6, 4, accent, polished, 14);
-      knob.disc(0, 0, 59, 9.5, 2, steel, polished);
-      for (let i = -1; i <= 1; i++) knob.bar([-6, i * 3, 61.2], [6, i * 3, 61.2], .8, black, matte, 5);
-    } else {
-      const color = model === 'muscle' ? 0xf6eede : model === 'roadster' ? 0xaa5820 : 0x454b57;
-      knob.add(new T.SphereGeometry(16.5, 24, 16).translate(0, 0, 47), color, polished);
-      knob.disc(0, 0, 60, 9, 3, alloy, polished);
-      knob.disc(0, 0, 63, 8, 1.5, black);
-      display(stick, 0, 0, 65, 14, 14, 64, 64, c => {
-        rect(c, 9, 29, 46, 6, '#eeeeee');
-        for (let i = 0; i <= 2; i++) {
-          const y = i === 2 && panel.count === 4 ? 29 : 14;
-          rect(c, 8 + i * 21, y, 6, 49 - y, '#eeeeee');
-        }
-      });
-    }
+    const capHeight = gripCap(knob, panel, style);
     knob.build();
-    const indicator = !manual && display(parts.node, 44, 0, 8.6, 18, 82, 64, 256);
+    // In a forward gate the handle can obscure the printed digit when
+    // viewed from above. Repeat the selected gear on the cap itself.
+    const cap = manual && display(stick, 0, 0, capHeight + .45, 15, 15, 64, 64);
+    const indicator = !manual && display(parts.node, 38, 0, 8.6, 18, 82, 64, 256);
     let previous;
     return state => {
       const [x, y] = state.knob;
@@ -552,11 +620,16 @@
       previous = key;
       const c = readout.context;
       const color = state.pulse > .4 ? '#ffffff' : accent;
-      rect(c, 0, 0, 256, 64, '#070b11');
-      text(c, manual ? 'MAN' : state.gear > 0 ? 'D' : state.label, 69, 33, 40, '#ecedef');
-      rect(c, 134, 10, 4, 44, accent);
-      text(c, state.label, 192, 34, 60, color);
+      rect(c, 0, 0, 192, 64, '#070b11');
+      text(c, manual ? 'M' : 'A', 46, 34, 49);
+      rect(c, 89, 10, 4, 44, accent);
+      text(c, state.label, 142, 35, 60, color);
       readout.map.needsUpdate = true;
+      if (cap) {
+        cap.context.clearRect(0, 0, 64, 64);
+        text(cap.context, state.label, 32, 34, 64, '#ffffff', '900');
+        cap.map.needsUpdate = true;
+      }
       if (indicator) {
         const d = indicator.context;
         d.clearRect(0, 0, 64, 256);
