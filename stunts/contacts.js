@@ -108,15 +108,20 @@
     return { speed: Math.max(0, closing), side: V.dot(normal, axesA[0]) };
   }
 
-  // Recovery is a placement, never an impact. Only move the respawning
-  // vehicle, leaving the other driver's speed and position untouched.
+  // Try both sides of the gate before backing up a row. Never move a
+  // bystander or place a recovering car any further ahead on the course.
   function clearSpawn(car, other) {
-    if (!overlap(car, other)) return;
-    const right = car.local([1, 0, 0]), origin = car.pos;
-    const side = V.dot(V.sub(other.pos, origin), right) > 0 ? -1 : 1;
-    for (const offset of [2.6, 4.2]) {
-      car.pos = V.madd(origin, right, side * offset);
-      if (!overlap(car, other)) return;
+    const cars = (Array.isArray(other) ? other : [other]).filter(c => c !== car && c?.vel);
+    const occupied = () => cars.some(c => overlap(car, c));
+    if (!occupied()) return;
+    const origin = car.pos, right = car.local([1, 0, 0]), back = car.local([0, 0, 1]);
+    for (let row = 0; ; row++) {
+      for (const offset of [0, 2.8, -2.8]) {
+        car.pos = V.madd(V.madd(origin, back, row * 5.8), right, offset);
+        const road = car.world.raycast(V.madd(car.pos, [0, 1, 0], 2), [0, -1, 0], 4);
+        if (road && road.surf !== root.StuntsPhysics.SURF_GRASS) car.pos[1] = road.p[1] + .22;
+        if (!occupied()) return;
+      }
     }
   }
 

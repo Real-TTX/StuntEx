@@ -2,9 +2,24 @@
 
 StuntEx ist ein eigenständiges 3D-Stuntrennspiel für MatGame, inspiriert von den Cockpitrennen und dem Streckenbau der frühen 1990er. In der [Boxengasse](https://games.matcloud.info/stuntex/) kannst du den Wagen mit der Maus oder dem Finger drehen. Klicke auf den Fahrzeugnamen, um alle acht Wagen zu sehen. Neben Apex GT, Vektor F6 und Sprint RS stehen Nord Rallye, Vektor V8, Vela Turbo, Lido S und Orion P1 zur Wahl. Mit den Pfeilen wechselst du direkt zum nächsten Modell. Wähle Hochofen, Kupfergrat, Sonnenpass, Flugfeld, Nordkap oder eine gespeicherte Strecke und starte mit **Losfahren**.
 
-- Im **Duell** fährst du gegen Mila Voss, Nico Brandt, Tara Vega oder Juri Falk. Bei einer Kollision können beide Autos abgedrängt oder gedreht werden. Auch im Looping zählt der räumliche Abstand. Auf größeren Bildschirmen zeigt der Rückspiegel, wer dir folgt.
+- Unter **Rennen → Gegner** wählst du einen bis vier KI-Fahrer und legst für jeden das Auto fest. Auch mehrere Fahrer im selben Modell sind möglich. **Alle wählen** besetzt das ganze Feld. Mit **Übernehmen** speicherst du deine Auswahl im Browser und mit **Losfahren** startest du das Rennen.
 - Im [Zeitfahren](https://games.matcloud.info/stuntex/fahren) zählt deine Bestzeit. Nach dem Zieleinlauf kannst du dir die Wiederholung ansehen.
 - **Freie Fahrt** beginnt sofort und bleibt auch nach der Ziellinie offen.
+
+## Rennen gegen die KI
+
+[Direkt mit vier Gegnern auf Hochofen starten](https://games.matcloud.info/stuntex/fahren?car=apex&track=hochofen&gear=auto&mode=duel&grid=mila:rally,nico:muscle,tara:turbo,juri:prototype)
+
+| Startnummer | Fahrer | Schwierigkeit | Standardauto |
+| --- | --- | --- | --- |
+| 11 | Mila Voss | Leicht | Nord Rallye |
+| 22 | Nico Brandt | Mittel | Vektor V8 |
+| 33 | Tara Vega | Schwer | Vela Turbo |
+| 44 | Juri Falk | Profi | Orion P1 |
+
+Dein Auto ist auf der Karte mit einer Raute markiert. Jeder Gegner hat eine feste Farbe und Startnummer. Die KI überholt und reagiert auch auf die anderen Gegner. Bei einer Berührung können beide Fahrzeuge ausbrechen. Im Looping zählt der räumliche Abstand. Auf größeren Bildschirmen zeigt der Rückspiegel, wer dir folgt.
+
+Die Reihenfolge hängt von den passierten Kontrollpunkten und dem Abstand zum nächsten Kontrollpunkt ab. Bei deiner Zieldurchfahrt siehst du die Zeiten aller Fahrer im Ziel und die verbleibende Strecke für die anderen. Die Wiederholung zeigt das gesamte Feld.
 
 ## Stunts üben
 
@@ -17,7 +32,7 @@ Wähle in der Garage **Stunts üben** und dann [Looping](https://games.matcloud.
 - **↑ / ↓** geben Gas und bremsen, **← / →** lenken. Auf Touchscreens gibt es Fahrknöpfe.
 - Bei **Handschaltung** schaltet **A** hoch und **Z** herunter. Auch **+ / −** funktionieren. Sprint RS und Vektor V8 haben vier Gänge. Apex GT, Nord Rallye, Vela Turbo und Lido S haben fünf. Im offenen Vektor F6 und im geschlossenen Orion P1 schaltest du mit zwei Wippen durch sechs Gänge. Alle acht Wagen bieten auch eine Automatik.
 - **C** wechselt die Kamera. Mit **1** kommst du direkt ins Cockpit. **2**, **3** und **4** schalten auf Verfolgung, Streckenkamera und Rundblick. Beim Gangwechsel blenden alle drei Außenansichten die animierte Schaltkulisse oder das Lenkrad mit Wippen ein. **Esc** öffnet die Pause.
-- **R** bringt dich zum letzten sicheren Kontrollpunkt oder zum Start der Übung. Nach einem Unfall oder weit abseits der Strecke kannst du auch auf **Zurücksetzen** tippen. Im Zeitfahren kostet das drei Sekunden. Im Duell und in der freien Fahrt gibt es keinen Zeitzuschlag.
+- **R** bringt dich zum letzten sicheren Kontrollpunkt oder zum Start der Übung. Nach einem Unfall oder weit abseits der Strecke kannst du auch auf **Zurücksetzen** tippen. Im Zeitfahren kostet das drei Sekunden. Beim Rennen gegen die KI und in der freien Fahrt gibt es keinen Zeitzuschlag.
 - Die Bestzeit bleibt pro Fahrzeug und Streckenlayout im Browser gespeichert.
 
 ## Eigene Strecken

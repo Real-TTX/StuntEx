@@ -4,17 +4,18 @@
   // Speeds are in m/s, lateral and braking limits in m/s². Every driver feeds
   // steering, throttle and brake into the same suspension and tyres as the player.
   const drivers = [
-    { id: 'mila', name: 'Mila Voss', difficulty: 'Leicht', car: 'sprint', color: '#23d6c6',
+    { id: 'mila', number: 11, name: 'Mila Voss', difficulty: 'Leicht', car: 'sprint', color: '#23d6c6',
       style: 'Vorsichtig in Kurven', topSpeed: 18, lateral: 2.6, deceleration: 2.9, throttle: .56, reaction: .65 },
-    { id: 'nico', name: 'Nico Brandt', difficulty: 'Mittel', car: 'apex', color: '#ffc231',
+    { id: 'nico', number: 22, name: 'Nico Brandt', difficulty: 'Mittel', car: 'apex', color: '#ffc231',
       style: 'Schnell auf Geraden', topSpeed: 26, lateral: 4.7, deceleration: 4.7, throttle: .82, reaction: .25 },
-    { id: 'tara', name: 'Tara Vega', difficulty: 'Schwer', car: 'apex', color: '#b572ff',
+    { id: 'tara', number: 33, name: 'Tara Vega', difficulty: 'Schwer', car: 'apex', color: '#b572ff',
       style: 'Bremst spät', topSpeed: 35, lateral: 7.3, deceleration: 6, throttle: 1, reaction: .16 },
-    { id: 'juri', name: 'Juri Falk', difficulty: 'Profi', car: 'formula', color: '#fb6028',
+    { id: 'juri', number: 44, name: 'Juri Falk', difficulty: 'Profi', car: 'formula', color: '#fb6028',
       style: 'Schnell am Kurvenausgang', topSpeed: 35.5, lateral: 7.65, deceleration: 6.05, throttle: .58, reaction: .23 },
   ];
   const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
   const step = 1 / 240;
+  const lanes = [0, -3, 3];
 
   function racingLine(track, driver) {
     const path = track.path;
@@ -67,8 +68,13 @@
   }
 
   class Rival {
-    constructor(track, driver, carData, collision) {
+    constructor(track, driver, carData, collision, index = 0, count = 1) {
       this.driver = driver;
+      this.slot = index;
+      this.count = count;
+      // Juri's gentle launch was tuned for the high-downforce race cars.
+      // Use all the available engine torque in a slower road car.
+      this.throttle = driver.id === 'juri' && !carData.spec.loadTransfer ? 1 : driver.throttle;
       this.line = racingLine(track, driver);
       this.checkpoints = track.checkpoints;
       this.collision = collision;
@@ -79,15 +85,17 @@
 
     addModel(world, carData) {
       carData.livery = this.driver.color;
+      if (this.driver.number != null) carData.number = this.driver.number;
       this.model = world.carModel(carData, 0);
       world.scene.add(this.model);
     }
 
     restart() {
       const start = this.line[0];
-      // Stagger the slots so that both cars are visible from the driver's seat.
-      // The forward slot gives up launch time at the lights.
-      const ahead = 6.4, side = 2.45;
+      // Two rows fit on the shortest editor straight, including ramps.
+      // Leave the middle lane clear for the player launching from the line.
+      const ahead = 6.4 + 6.4 * Math.floor(this.slot / 2);
+      const side = this.count === 1 ? 2.45 : this.slot % 2 ? -3 : 3;
       const x = start.x + start.dx * ahead - start.dz * side;
       const z = start.z + start.dz * ahead + start.dx * side;
       const road = this.collision.raycast([x, start.y + 5, z], [0, -1, 0], 10);
@@ -99,6 +107,8 @@
       this.control = null;
       this.index = 0;
       this.lane = side;
+      this.wantedLane = side;
+      this.clearSince = 0;
       this.nextCheckpoint = 0;
       this.time = 0;
       this.finishTime = null;
@@ -125,22 +135,97 @@
       return this.line[this.index];
     }
 
-    input(player) {
-      if (this.finishTime !== null) return { steer: 0, throttle: 0, brake: .65 };
+    // Measure the other lane at its own bend. A parked car just past the
+    // finish line must not appear to change sides as we round the last turn.
+    offsetAt(pos) {
+      let best = Infinity, side;
+      const n = this.line.length;
+      for (let k = -6; k <= 18; k++) {
+        const p = this.line[(this.index + k + n) % n];
+        const x = pos[0] - p.x, z = pos[2] - p.z;
+        const along = clamp(x * p.dx + z * p.dz, 0, p.length);
+        const distance = (x - along * p.dx) ** 2 + (z - along * p.dz) ** 2;
+        if (distance < best) { best = distance; side = z * p.dx - x * p.dz; }
+      }
+      return side;
+    }
+
+    // Keep an established lane when side by side. The trailing driver
+    // chooses an open lane before drawing level, or follows if all are busy.
+    traffic(cars, p) {
+      const car = this.car;
+      const right = car.local([1, 0, 0]), up = car.local([0, 1, 0]), forward = car.local([0, 0, -1]);
+      const sight = Math.max(14, 1.65 * car.speed);
+      const side = car.stunt?.offset ?? (car.pos[2] - p.z) * p.dx - (car.pos[0] - p.x) * p.dz;
+      let speed = Infinity;
+      const nearby = [];
+      for (const other of cars) {
+        if (other === car) continue;
+        const delta = V.sub(other.pos, car.pos);
+        if (V.dot(delta, delta) > sight * sight || Math.abs(V.dot(delta, up)) > 2.5) continue;
+        const gap = V.dot(delta, forward);
+        if (gap < -10) continue;
+        const relative = V.dot(delta, right);
+        const offset = other.stunt?.offset ?? (car.stunt ? side + relative : this.offsetAt(other.pos));
+        if (gap > Math.max(14, car.speed) && other.speed > car.speed * .6) continue;
+        nearby.push({ gap, offset });
+        if (gap > 0 && gap < 12 && Math.abs(offset - side) < 2.25) {
+          const pace = other.vel ? V.dot(other.vel, forward) : 0;
+          speed = Math.min(speed, Math.max(2, pace + (gap - 6) * 1.4));
+        }
+      }
+      if (nearby.length) this.clearSince = this.time;
+      let best = Infinity, target = this.time - this.clearSince > .55 ? 0 : this.wantedLane;
+      if (nearby.length) for (const lane of lanes) {
+        let cost = Math.abs(lane - this.wantedLane) + Math.abs(lane - side);
+        for (const { gap, offset } of nearby) {
+          // Two side-by-side cars can both see a free centre lane. Yield it
+          // to the car with its nose ahead instead of weaving towards it.
+          if (lane === 0 && Math.abs(side) > 1 && side * offset < 0 && gap >= 0 && gap < 5) cost += 50;
+          if (Math.abs(lane - offset) >= 2.45) continue;
+          // A car following in our lane should choose its own passing side.
+          if (gap < -4 && Math.abs(offset - side) < 2.2) continue;
+          cost += 20 + 100 / (1 + Math.abs(gap));
+        }
+        if (cost < best) { best = cost; target = lane; }
+      }
+      this.wantedLane = target;
+      this.lane += clamp(target - this.lane, -.10, .10);
+      return speed;
+    }
+
+    // Clear the timing line before pulling over. Keep the centre available
+    // for the next finisher and queue behind cars already on this shoulder.
+    pullOver(cars) {
+      const start = this.line[0], car = this.car;
+      const x = car.pos[0] - start.x, z = car.pos[2] - start.z;
+      const ahead = x * start.dx + z * start.dz;
+      if (this.time - this.finishTime > 4 || car.tumble) return { steer: 0, throttle: 0, brake: .65 };
+      const forward = car.local([0, 0, -1]), right = car.local([1, 0, 0]);
+      const move = clamp(this.shoulder - (z * start.dx - x * start.dz), -3, 3);
+      const aim = [start.dx * 8 - start.dz * move, 0, start.dz * 8 + start.dx * move];
+      const steer = clamp(V.dot(aim, right) * .28, -1, 1);
+      let remaining = 36 - ahead;
+      for (const other of cars) {
+        if (other === car) continue;
+        const delta = V.sub(other.pos, car.pos), gap = V.dot(delta, forward);
+        if (gap > 0 && Math.abs(V.dot(delta, right)) < 2.4 && Math.abs(delta[1]) < 2.5) {
+          remaining = Math.min(remaining, gap - 6);
+        }
+      }
+      const desired = Math.min(13, Math.sqrt(11 * Math.max(0, remaining)));
+      return controls(steer, desired - car.speed, this.throttle);
+    }
+
+    input(cars) {
+      if (this.finishTime !== null) return this.pullOver(cars);
       if (this.car.stuntFall || this.car.tumble) return { steer: 0, throttle: 0, brake: 0 };
       if (this.recovery) return { steer: 0, throttle: 0, brake: .65 };
       const car = this.car, p = this.locate();
-      const relative = V.sub(player.pos, car.pos);
-      const gap = V.len(relative);
-      const right = car.local([1, 0, 0]), ahead = V.dot(relative, car.local([0, 0, -1]));
-      // Start passing early enough to clear even a stationary car. Height is
-      // part of the gap so that the two decks of a crossing are independent.
-      const nearby = gap < (ahead > 0 ? Math.max(13, car.speed * .82) : 13)
-        && Math.abs(V.dot(relative, car.local([0, 1, 0]))) < 2.5;
+      const trafficSpeed = this.traffic(cars, p);
       if (car.stunt) {
         const { section, distance, speed, offset, lateral } = car.stunt;
-        const lane = nearby ? (offset + V.dot(relative, right) > 0 ? -2.4 : 2.4) : 0;
-        const steer = clamp((lane - offset) * .14 - lateral * .08, -.28, .28);
+        const steer = clamp((this.lane - offset) * .14 - lateral * .08, -.28, .28);
         // Keep driving through the inversion. Begin braking only once upright
         // on the way out, using the next bend's planned approach speed.
         if (distance < section.length * .5 || car.local([0, 1, 0])[1] < .6) {
@@ -148,7 +233,7 @@
         }
         const exit = this.line[section.endIndex].speed;
         const desired = Math.sqrt(exit ** 2 + 2 * this.driver.deceleration * Math.max(0, section.length - distance));
-        return controls(steer, desired - speed, this.driver.throttle);
+        return controls(steer, desired - speed, this.throttle);
       }
       const distance = clamp((car.pos[0] - p.x) * p.dx + (car.pos[2] - p.z) * p.dz, 0, p.length);
       const lookAhead = 4 + Math.max(0, car.speed) * .36;
@@ -158,41 +243,35 @@
         index = (index + 1) % this.line.length;
         target = this.line[index];
       }
-      // Choose a passing side when close to the other car. Hold the lane until
-      // clear instead of oscillating when the player crosses the centre line.
-      let lane = 0;
-      if (nearby) {
-        const side = (player.pos[2] - p.z) * p.dx - (player.pos[0] - p.x) * p.dz;
-        const direction = Math.abs(this.lane) > .3 ? Math.sign(this.lane) : side > 0 ? -1 : 1;
-        lane = direction * 2.6;
-      }
-      this.lane += clamp(lane - this.lane, -.045, .045);
       const aim = [target.x + target.dx * along - target.dz * this.lane, target.y,
         target.z + target.dz * along + target.dx * this.lane];
       const delta = V.sub(aim, car.pos);
       const turn = Math.atan2(V.dot(delta, car.local([1, 0, 0])), V.dot(delta, car.local([0, 0, -1])));
-      let desired = p.speed;
-      if (nearby && ahead > 0 && ahead < 6 && Math.abs(V.dot(relative, right)) < 1.9 && player.vel) {
-        desired = Math.min(desired, Math.max(3, V.dot(player.vel, car.local([0, 0, -1]))));
-      }
-      return controls(clamp(turn * 2.35, -1, 1), desired - car.speed, p.runUp ? 1 : this.driver.throttle);
+      const desired = Math.min(p.speed, trafficSpeed);
+      return controls(clamp(turn * 2.35, -1, 1), desired - car.speed, p.runUp ? 1 : this.throttle);
     }
 
-    finish() { this.finishTime = this.time; }
+    finish() {
+      this.finishTime = this.time;
+      const start = this.line[0];
+      const side = (this.car.pos[2] - start.z) * start.dx - (this.car.pos[0] - start.x) * start.dz;
+      this.shoulder = side < 0 ? -4.8 : 4.8;
+    }
 
     advanceTo(time, player) {
       while (this.time + step <= time + 1e-8) this.advanceStep(step, player);
     }
 
-    recover(player) {
+    recover(cars) {
       this.car.reset(this.safe.pos, this.safe.yaw);
-      if (player.vel) root.StuntExContacts.clearSpawn(this.car, player);
+      clearSpawn(this.car, cars);
       this.nextCheckpoint = this.safe.nextCheckpoint || 0;
       const gate = this.checkpoints[this.nextCheckpoint - 1];
       this.index = gate ? Math.max(0, this.line.findIndex(p => p.x === gate.x && p.z === gate.z)) : 0;
       this.lastGateAt = this.time;
       this.recoveries++;
       this.recovery = null;
+      this.lane = this.wantedLane = 0;
       this.tick = 0;
     }
 
@@ -221,25 +300,35 @@
     }
 
     advanceStep(dt, player) {
-      // Both cars and contacts run at 240 Hz. Steering decisions remain at 60 Hz.
+      return advanceField([this], dt, player);
+    }
+
+    plan(dt, cars) {
       this.time += dt;
-      if (this.time < this.driver.reaction) return null;
-      if (this.tick++ % 4 === 0) this.control = this.input(player);
+      if (this.time < this.driver.reaction) return;
+      if (this.tick++ % 4 === 0) this.control = this.input(cars);
       this.braking = this.control.brake > .08;
-      const before = this.car.pos, fall = this.car.stuntFall, stunt = this.car.stunt;
-      this.car.step(dt, this.control);
-      const hit = player.vel ? root.StuntExContacts.resolve(player, this.car) : null;
-      if (this.finishTime !== null || (this.car.stuntFall && !this.car.crashed)) return hit;
+    }
+
+    drive(dt) {
+      this.before = this.car.pos;
+      this.fall = this.car.stuntFall;
+      this.stunt = this.car.stunt;
+      if (!this.control && V.dot(this.car.vel, this.car.vel) < .01) return;
+      this.car.step(dt, this.control ?? { steer: 0, brake: 1, throttle: 0 });
+    }
+
+    score(cars) {
+      if (this.finishTime !== null || (this.car.stuntFall && !this.car.crashed)) return;
       // Leaving a rail and hitting a neighbouring surface can occur in one tick.
-      if (this.settling(fall || (this.car.tumble && stunt), player)) return hit;
+      if (this.settling(this.fall || (this.car.tumble && this.stunt), cars)) return;
       const checkpoint = this.nextCheckpoint;
       // Share the same course validation, including guided checkpoint crossings.
-      root.StuntsGame.Game.prototype.checkGate.call(this, before, this.car.pos);
+      root.StuntsGame.Game.prototype.checkGate.call(this, this.before, this.car.pos);
       if (this.nextCheckpoint !== checkpoint || this.car.stunt) this.lastGateAt = this.time;
       if (!this.car.stunt && (this.car.crashed || this.time - this.lastGateAt > 12 || this.car.local([0, 1, 0])[1] < .15)) {
-        this.recover(player);
+        this.recover(cars);
       }
-      return hit;
     }
 
     // Compare the validated gate first, then the remaining distance to that gate.
@@ -262,21 +351,28 @@
     snapshot() {
       const car = this.car;
       return { pos: car.pos.slice(), q: car.q.slice(), spin: car.wheels[0].spin, steer: car.steer,
-        braking: this.braking, recoveries: this.recoveries };
+        braking: this.braking, recoveries: this.recoveries,
+        nextCheckpoint: this.nextCheckpoint, finishTime: this.finishTime,
+        stunt: car.stunt && { section: car.stunt.section, distance: car.stunt.distance } };
     }
 
-    present(game, camera) {
+    present(game, camera, index = this.slot) {
       let pose = this.snapshot();
       if (game.mode === 'replay') {
         const { i, t } = game.replay;
         const first = game.rec[i], second = game.rec[i + 1] ?? first;
-        const a = first.rival, b = second.rival;
+        const a = first.rivals?.[index] ?? first.rival;
+        const b = second.rivals?.[index] ?? second.rival ?? a;
         // A recovery is a cut. Never interpolate from an impact across the
         // entire track to the start of the next run-up.
         const k = a.recoveries !== b.recoveries ? Number(t >= second.t)
           : second.t === first.t ? 0 : clamp((t - first.t) / (second.t - first.t), 0, 1);
-        pose = { pos: V.lerp(a.pos, b.pos, k), q: Q.slerp(a.q, b.q, k),
-          spin: a.spin + (b.spin - a.spin) * k, steer: a.steer, braking: a.braking };
+        const state = k === 1 || (b.finishTime != null && t >= b.finishTime) ? b : a;
+        pose = { ...state, pos: V.lerp(a.pos, b.pos, k), q: Q.slerp(a.q, b.q, k),
+          spin: a.spin + (b.spin - a.spin) * k };
+        if (a.stunt && a.stunt.section === b.stunt?.section) {
+          pose.stunt = { section: a.stunt.section, distance: a.stunt.distance + (b.stunt.distance - a.stunt.distance) * k };
+        }
       }
       this.model.position.set(...pose.pos);
       this.model.quaternion.set(...pose.q);
@@ -287,9 +383,31 @@
         if (wheel.spin) wheel.spin.rotation.x = -pose.spin;
       }
       this.model.setBraking?.(pose.braking);
+      return pose;
     }
   }
 
+  function clearSpawn(car, others) {
+    root.StuntExContacts.clearSpawn(car, others);
+  }
+
+  // All drivers decide from the same positions before moving. Handle each
+  // pair once per physics tick and validate crossings after collision impulses.
+  function advanceField(rivals, dt, playerCar) {
+    const cars = [playerCar, ...rivals.map(rival => rival.car)];
+    for (const rival of rivals) rival.plan(dt, cars);
+    for (const rival of rivals) rival.drive(dt);
+    let strongest = null;
+    for (let i = playerCar.vel ? 0 : 1; i < cars.length; i++) {
+      for (let j = i + 1; j < cars.length; j++) {
+        const hit = root.StuntExContacts.resolve(cars[i], cars[j]);
+        if (!i && hit && (!strongest || hit.speed > strongest.speed)) strongest = hit;
+      }
+    }
+    for (const rival of rivals) rival.score(cars);
+    return strongest;
+  }
+
   function getDriver(id) { return drivers.find(driver => driver.id === id) || drivers[1]; }
-  root.StuntExRivals = { drivers, getDriver, Rival };
+  root.StuntExRivals = { drivers, getDriver, Rival, advanceField, clearSpawn };
 })(globalThis);

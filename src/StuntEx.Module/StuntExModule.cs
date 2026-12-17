@@ -11,7 +11,7 @@ public sealed class StuntExModule : IGameModule
     public GameInfo Info { get; } = new(
         "stuntex",
         "StuntEx",
-        "Wähle aus acht Autos und fahre Loopings, Schrauben und Sprünge. Fordere vier Rivalen heraus oder baue eigene Stuntkurse.",
+        "Fahre gegen bis zu vier Gegner gleichzeitig. Wähle für jeden eins von acht Autos und baue eigene Strecken mit Loopings, Schrauben und Sprüngen.",
         typeof(StuntExModule).Assembly.GetName().Version!.ToString(3),
         Protocol: 1,
         MinClient: null,

@@ -31,6 +31,68 @@
     }
   }
 
+  // The number travels with the driver, even when the entire grid picks
+  // one model. Locations are measured on the doors and rear plate recess,
+  // except on the single-seater, where the rear wing carries all three.
+  const racePanels = {
+    // door z, y, width, height; rear z, y, width, height
+    apex:      [-.353,.434,.46,.312, 2.152,.455,.45,.203],
+    sprint:    [-.196,.478,.47,.322, 1.662,.455,.45,.203],
+    rally:     [-.272,.499,.47,.313, 1.866,.6,.579,.211],
+    muscle:    [-.211,.465,.52,.362, 2.31,.501,.537,.238],
+    turbo:     [-.468,.417,.44,.288, 2.18,.484,.559,.254],
+    roadster:  [-.103,.408,.432,.28, 1.912,.369,.412,.192],
+    prototype: [-.385,.357,.413,.247, 2.405,.365,.54,.226],
+    formula:   [1.971,.749,.39,.244, 2.169,.89,.549,.203]
+  };
+  function raceNumbers(car,face,section,paint,ink,white) {
+    // The four drivers use repeated digits from 11 through 44.
+    const digit=car.number % 10;
+    const panel=racePanels[car.id];
+    if(!digit || !panel) return;
+    const [z,y,w,h,rear,cy,cw,ch]=panel;
+    // Keep every stroke on the same plane, including across a curved door.
+    const near=section ? section(z-w*.5).w : .678;
+    const far=section ? section(z+w*.5).w : .678;
+    const gap=car.id==='prototype'?.027:.01;
+    for (const side of [-1,0,1]) {
+      // Local axes point right and up as seen from outside the car. Offset
+      // the print from the backing by millimetres to avoid coplanar faces.
+      function point(u,v,depth) {
+        u+=v*.078;
+        if(!side) return [cw*u,cy+ch*v,rear+depth];
+        const along=z-side*w*u;
+        const offset=near+(far-near)*(.5-side*u)+gap;
+        return [side*(offset+depth),y+h*v,along];
+      }
+      function stripe(m,x0,x1,y0,y1,d=.004) {
+        face(m,point(x0,y0,d),point(x1,y0,d),point(x1,y1,d),point(x0,y1,d));
+      }
+      stripe(ink,-.5,.5,-.5,.5,0);
+      for (const s of [-1,1]) {
+        stripe(paint,s*.353,s*.478,-.441,.441);
+        stripe(white,s*.283,s*.309,-.441,.441);
+      }
+      for(const x of [-.107,.107]) {
+        const mark=(a,b,c,d)=>stripe(white,x+a,x+b,c,d);
+        if(digit===1) {
+          mark(-.027,.041,-.358,.358);
+          mark(-.073,-.027,.187,.31);
+        } else {
+          mark(-.085,.085,-.061,.061);
+          mark(.024,.085,.061,.358);
+          if(digit===4) mark(-.085,-.024,.061,.358);
+          else {
+            mark(-.085,.024,.244,.358);
+            mark(-.085,.085,-.358,-.244);
+          }
+          if(digit===2) mark(-.085,-.024,-.244,-.061);
+          else mark(.024,.085,digit===4?-.358:-.244,-.061);
+        }
+      }
+    }
+  }
+
   // A single-seater with an open tub, double wishbones and two-element wings.
   function formulaCar(car, environment) {
     const T = root.THREE;
@@ -128,13 +190,24 @@
     box(paint,0,.171,-2.232,1.908,.068,.229,-.208);
     box(ice,0,.227,-2.115,1.833,.042,.118,-.23);
     box(paint,0,.859,1.963,1.31,.069,.349,-.18);
-    box(gold,0,.951,2.079,1.31,.06,.17,-.37);
+    box(car.livery?paint:gold,0,.951,2.079,1.31,.06,.17,-.37);
+    if (car.livery) {
+      box(paint,0,.89,2.126,1.307,.188,.072);
+      const print=(material,a,b,c,d)=>{
+        const g=new T.BufferGeometry();
+        g.setAttribute('position',new T.Float32BufferAttribute([...a,...b,...c,...d],3));
+        g.setIndex([0,1,2,0,2,3]);
+        g.computeVertexNormals();
+        mesh(g,material);
+      };
+      raceNumbers(car,print,null,paint,black,ice);
+    }
     box(carbon,0,.411,1.857,1.269,.044,.226);
     box(tail,0,.242,2.023,.135,.103,.08);
     model.setBraking = active => tail.emissive.setHex(active ? 0xff2e0d : 0x380400);
     for(const s of [-1,1]) {
       hull(paint,[[-.462,.061,.146,.62],[-.247,.061,.141,.628],[.25,.071,.138,.658],[.462,.097,.132,.789]],s*.285);
-      hull(ice,[[-.345,.19,.118,.417],[-.191,.25,.109,.474],[.34,.251,.1,.497],
+      hull(car.livery?paint:ice,[[-.345,.19,.118,.417],[-.191,.25,.109,.474],[.34,.251,.1,.497],
         [.77,.222,.109,.405],[1.132,.074,.12,.258]],s*.515);
       hull(paint,[[-.348,.178,.261,.429],[-.187,.244,.325,.493],[.345,.251,.326,.51],
         [.758,.21,.25,.423],[1.124,.069,.17,.256]],s*.515);
@@ -158,7 +231,7 @@
     // Helmet and visor stay in their own group so they can be hidden from the driver's eye.
     sphere(carbon,0,.533,.111,.261,.223,.345,driver);
     sphere(ice,0,.815,.117,.18,.193,.204,driver);
-    sphere(gold,0,.908,.119,.162,.109,.176,driver);
+    sphere(car.livery?paint:gold,0,.908,.119,.162,.109,.176,driver);
     sphere(black,0,.828,.027,.172,.074,.138,driver);
     sphere(steel,0,.846,.012,.166,.043,.156,driver);
     batchParts(body);
@@ -258,7 +331,7 @@
 
   function coachwork(id, shape, palette, tools) {
     const {paint,accent,trim,black,glass,alloy,steel,amber,tail,lamp}=palette;
-    const {box,face,surface}=tools;
+    const {box,face,surface,racing}=tools;
     const {stations,cabin,axles,radius,sill,belt,roof}=shape;
     const [wind,header,roofEnd,deck,base,top]=cabin;
     const front=stations[0][0], back=stations.at(-1)[0];
@@ -364,7 +437,7 @@
         box(trim,s*support,(y+.51)/2,z-.027,.052,y-.495,.166,.188);
         box(proto?accent:paint,s*w,y+.012,z,.033,.178,depth+.049,-.08);
       }
-      box(proto?black:paint,0,y,z,w*2,.051,depth,-.115);
+      box(proto&&!racing?black:paint,0,y,z,w*2,.051,depth,-.115);
       box(trim,0,y+.024,z+depth*.46,w*2,.032,.024);
     }
 
@@ -529,6 +602,7 @@
         sidePanel(accent,s,[[-.038,.246],[.776,.246],[.772,.736],[.611,.736]]);
         sidePanel(accent,s,[[-.172,.306],[-.083,.306],[.482,.738],[.393,.738]]);
         sidePanel(accent,s,[[-.755,.703],[-.755,.314],[-.681,.314],[-.449,.703]]);
+        if(racing) continue;
         // A two-digit door number, made from the same painted strips as the livery.
         const number=points=>sidePanel(trim,s,points.map(([z,y])=>[s<0?z:-.544-z,y]),.012);
         for(const z of [-.406,-.261]) {
@@ -614,6 +688,7 @@
         for(let i=0;i<4;i++) box(black,s*(.119+i*.187),.172,back-.27,.029,.215,.58,.092);
       }
     }
+    return section;
   }
 
   function classicBody({compact,front,back,belt,width,hubY,axles,sides}, palette, tools) {
@@ -785,6 +860,7 @@
         }
       }
     }
+    return section;
   }
 
   function buildCar(car, environment) {
@@ -873,15 +949,15 @@
       panel.castShadow = true;
       body.add(panel);
     }
-    const tools={box,face,surface};
+    const racing=!!car.livery;
+    const tools={box,face,surface,racing};
     const palette={paint,trim,black,glass,alloy,steel,amber,tail,lamp};
     const roof=shape?.roof ?? (compact ? 1.342 : 1.138);
-    if(shape) {
-      palette.accent=finish(shape.accent,54,.034);
-      coachwork(car.id,shape,palette,tools);
-    } else {
-      classicBody({compact,front,back,belt,width,hubY,axles,sides},palette,tools);
-    }
+    if(shape) palette.accent=racing && ['rally','prototype'].includes(car.id)
+      ? trim : finish(shape.accent,54,.034);
+    const section=shape ? coachwork(car.id,shape,palette,tools)
+      : classicBody({compact,front,back,belt,width,hubY,axles,sides},palette,tools);
+    if(racing) raceNumbers(car,face,section,paint,black,lamp);
     box(black,0,.19,0,1.51,.13,back-front-.11);
     // Shallow underside relief, batched into the existing finishes. These
     // parts stay inside the sills and above the bottom of the splitter.

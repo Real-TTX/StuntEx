@@ -27,6 +27,7 @@
   <script defer src="cockpit.js"></script>
   <script defer src="contacts.js"></script>
   <script defer src="rivals.js"></script>
+  <script defer src="grid.js"></script>
   <script defer src="free.js"></script>
 </head>
 <body>
@@ -40,10 +41,7 @@
           <span class="time-label" id="time-label">Rundenzeit</span>
           <strong class="clock" id="clock">0:00,00</strong>
           <div class="record">Bestzeit <span id="best">–</span></div>
-          <div class="rival" id="rival" hidden>
-            <span id="rival-name"></span>
-            <strong id="rival-time" hidden></strong>
-          </div>
+          <ol class="positions" id="positions" aria-label="Rennpositionen" hidden></ol>
         </div>
         <span class="time-label" id="practice-label" hidden>Freie Fahrt</span>
       </div>
@@ -90,6 +88,7 @@
       <p class="course" id="race-setup"></p>
       <h2 id="menu-title">Pause</h2>
       <p class="result" id="result" hidden></p>
+      <ol id="standings" aria-label="Rangliste" hidden></ol>
       <div class="menu-actions">
         <button id="resume" class="primary" type="button" autofocus>Weiterfahren</button>
         <button id="restart" type="button">Neu starten</button>

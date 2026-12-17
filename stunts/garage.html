@@ -7,6 +7,7 @@
   <title>StuntEx · Boxengasse</title>
   <link rel="icon" href="portal/icon.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="portal/pitlane.webp">
+  <link rel="preload" as="image" href="portal/drivers.webp">
   <link rel="preload" as="image" href="portal/juri.webp">
   <link rel="preload" as="image" href="portal/hochofen.webp">
   <link rel="preload" as="image" href="portal/roll.webp">
@@ -25,6 +26,7 @@
   <script defer src="free-track.js"></script>
   <script defer src="track-editor-data.js"></script>
   <script defer src="rivals.js"></script>
+  <script defer src="grid.js"></script>
   <script defer src="showroom.js"></script>
   <script defer src="garage.js"></script>
 </head>
@@ -49,7 +51,7 @@
     </div>
     <div class="dashboard">
       <div class="modes" role="group" aria-label="Spielmodus">
-        <button type="button" data-mode="duel" aria-pressed="true">Duell</button>
+        <button type="button" data-mode="duel" aria-pressed="true">Rennen</button>
         <button type="button" data-mode="time" aria-pressed="false">Zeitfahren</button>
         <button type="button" data-mode="free" aria-pressed="false">Freie Fahrt</button>
         <button type="button" id="stunts" aria-haspopup="dialog">Stunts üben</button>
@@ -59,10 +61,11 @@
         <input type="hidden" name="track" value="hochofen">
         <input type="hidden" name="gear" value="auto">
         <input type="hidden" name="mode" value="duel">
-        <input type="hidden" name="rival" value="nico">
+        <input type="hidden" name="rival">
+        <input type="hidden" name="grid">
         <button class="control" id="rival" type="button" aria-haspopup="dialog">
-          <span class="portrait" data-driver="nico"></span>
-          <span class="readout"><small>Gegner</small><strong>Nico Brandt</strong><span>Mittel</span></span>
+          <span class="driver-pack" aria-hidden="true"></span>
+          <span class="readout"><small>Gegner</small><strong>4 KI-Fahrer</strong><span>Startfeld ändern</span></span>
           <i class="chevron"></i>
         </button>
         <button class="control" id="course" type="button" aria-haspopup="dialog">
@@ -79,8 +82,17 @@
       </form>
     </div>
     <dialog aria-labelledby="picker-title">
-      <div class="head"><h2 id="picker-title"></h2><button class="close" type="button" aria-label="Schließen">×</button></div>
+      <div class="head">
+        <h2 id="picker-title"></h2>
+        <label id="select-grid" hidden><input type="checkbox" id="all-drivers">Alle wählen</label>
+        <button class="close" type="button" aria-label="Schließen">×</button>
+      </div>
       <div id="choices"></div>
+      <div id="driver-list" hidden></div>
+      <div class="grid-actions" hidden>
+        <span id="grid-status" role="status"></span>
+        <button type="button" id="apply-grid">Übernehmen <i class="chevron"></i></button>
+      </div>
       <a class="edit-link" href="editor" hidden>Zum Streckeneditor <i class="chevron"></i></a>
     </dialog>
   </main>

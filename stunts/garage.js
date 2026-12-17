@@ -6,7 +6,10 @@
   const dialog = $('dialog');
   const choices = $('#choices');
   const custom = window.StuntExCustomTrack;
-  const drivers = window.StuntExRivals.drivers;
+  const grid = window.StuntExGrid;
+  const driverList = $('#driver-list');
+  const allDrivers = $('#all-drivers');
+  const applyGrid = $('#apply-grid');
   const cars = window.StuntExCars;
   const gears = [
     { id: 'auto', name: 'Automatik', description: 'Der Wagen schaltet selbst.' },
@@ -57,7 +60,13 @@
     const validValue = (list, key) => list.find(item => item.id === saved[key])?.id;
     selection.car = validValue(cars, 'car') || selection.car;
     selection.gear = validValue(gears, 'gear') || selection.gear;
-    selection.rival = validValue(drivers, 'rival') || selection.rival;
+    const active = grid.parse(saved.grid, saved.rival);
+    selection.grid = grid.encode(active);
+    selection.rival = active[0].id;
+    // Keep an inactive driver's last car for their next race. Only active
+    // entries are submitted to the game, including in an old one-driver save.
+    const assigned = new Map([...grid.parse(saved.assignments), ...active].map(d => [d.id, d.car]));
+    selection.assignments = grid.encode(grid.parse().map(d => ({ id: d.id, car: assigned.get(d.id) ?? d.car })));
     selection.track = validValue(courses, 'track') || courses.find(t => t.id === selection.track)?.id || courses[0].id;
     if (['duel', 'time', 'free'].includes(saved.mode)) selection.mode = saved.mode;
     render();
@@ -98,18 +107,23 @@
   }
   function render() {
     const car = cars.find(c => c.id === selection.car);
-    const rival = drivers.find(d => d.id === selection.rival);
+    const opponents = grid.parse(selection.grid, selection.rival);
     const course = courses.find(t => t.id === selection.track);
     const duel = selection.mode === 'duel';
-    for (const input of form.querySelectorAll('input')) input.value = selection[input.name];
+    for (const input of form.querySelectorAll('input')) {
+      input.value = selection[input.name];
+      input.disabled = !duel && (input.name === 'grid' || input.name === 'rival');
+    }
     for (const button of document.querySelectorAll('[data-mode]')) {
       button.setAttribute('aria-pressed', button.dataset.mode === selection.mode);
     }
     $('#car-name').textContent = car.name;
-    $('#rival .portrait').dataset.driver = rival.id;
-    $('#rival .portrait').classList.toggle('inactive', !duel);
-    $('#rival strong').textContent = duel ? rival.name : 'Solo';
-    $('#rival .readout span').textContent = duel ? rival.difficulty : 'Duell wählen';
+    const pack = $('#rival .driver-pack');
+    pack.classList.toggle('inactive', !duel);
+    pack.replaceChildren(...opponents.map(portrait));
+    const solo = opponents.length === 1;
+    $('#rival strong').textContent = !duel ? 'Solo' : solo ? opponents[0].name : opponents.length + ' KI-Fahrer';
+    $('#rival .readout span').textContent = !duel ? 'Rennen wählen' : solo ? opponents[0].difficulty : 'Startfeld ändern';
     $('#gear strong').textContent = car.sequential && selection.gear === 'manual'
       ? 'Sequenziell' : gears.find(g => g.id === selection.gear).name;
     $('#gear .readout span').textContent = car.gears + ' Gänge';
@@ -126,7 +140,6 @@
 
   function select(key, value) {
     selection[key] = value;
-    if (key === 'rival') selection.mode = 'duel';
     render();
     try { localStorage.setItem(storageKey, JSON.stringify(selection)); }
     catch { /* The form still holds this session's selection. */ }
@@ -138,7 +151,103 @@
     if (className) node.className = className;
     return node;
   }
+  function portrait(driver) {
+    const image = element('span', null, 'portrait');
+    image.dataset.driver = driver.id;
+    image.setAttribute('aria-hidden', 'true');
+    return image;
+  }
+  function showGrid(show) {
+    dialog.classList.toggle('grid-picker', show);
+    choices.hidden = show;
+    $('#select-grid').hidden = driverList.hidden = $('.grid-actions').hidden = !show;
+  }
+  function updateGrid() {
+    const total = driverList.children.length;
+    const count = driverList.querySelectorAll('input:checked').length;
+    allDrivers.checked = count === total;
+    allDrivers.indeterminate = count > 0 && count < total;
+    applyGrid.disabled = !count;
+    $('#grid-status').textContent = count ? 'Du und ' + count + ' KI-Gegner' : 'Wähle mindestens einen Gegner.';
+  }
+  function showOpponentCar(canvas, id, driver) {
+    if (!showroom) return;
+    // Each slot needs its own bitmap. Several opponents may use the same car.
+    const source = showroom.preview(id, driver);
+    canvas.width = source.width;
+    canvas.height = source.height;
+    canvas.getContext('2d').drawImage(source, 0, 0);
+  }
+  function chooseGrid() {
+    showGrid(true);
+    $('#picker-title').textContent = 'Gegner';
+    $('.edit-link').hidden = true;
+    dialog.classList.remove('four', 'five');
+    const active = new Set(grid.parse(selection.grid).map(d => d.id));
+    const previews = [];
+    driverList.replaceChildren();
+    for (const driver of grid.parse(selection.assignments)) {
+      const card = element('div', null, 'driver-card');
+      card.style.setProperty('--team', driver.color);
+      const pick = element('label', null, 'driver-pick');
+      const check = element('input');
+      check.type = 'checkbox';
+      check.value = driver.id;
+      check.checked = active.has(driver.id);
+      check.setAttribute('aria-label', driver.name);
+      const photo = portrait(driver);
+      if (driver.number) photo.dataset.number = driver.number;
+      const info = element('span', null, 'driver-info');
+      info.append(element('strong', driver.name), element('small', driver.difficulty), element('span', driver.style));
+      pick.append(check, photo, info);
+      const car = element('label', null, 'opponent-car');
+      const canvas = element('canvas');
+      canvas.setAttribute('aria-hidden', 'true');
+      const select = element('select');
+      select.setAttribute('aria-label', 'Fahrzeug für ' + driver.name);
+      for (const model of cars) select.add(new Option(model.name, model.id));
+      select.value = driver.car;
+      if (showroom) car.append(canvas);
+      car.append(select, element('i', null, 'chevron'));
+      card.append(pick, car);
+      driverList.append(card);
+      const preview = () => showOpponentCar(canvas, driver.car, driver);
+      previews.push(preview);
+      select.addEventListener('change', () => {
+        check.checked = true;
+        driver.car = select.value;
+        preview();
+      });
+    }
+    updateGrid();
+    dialog.showModal();
+    driverList.scrollTop = 0;
+    // Show the controls before generating the first set of WebGL thumbnails.
+    if (showroom) requestAnimationFrame(() => {
+      if (!dialog.open || driverList.hidden) return;
+      for (const preview of previews) preview();
+    });
+  }
+  allDrivers.onchange = () => {
+    for (const input of driverList.querySelectorAll('input')) input.checked = allDrivers.checked;
+    updateGrid();
+  };
+  driverList.onchange = updateGrid;
+  applyGrid.onclick = () => {
+    const draft = Array.from(driverList.children, card => {
+      const { checked, value: id } = card.querySelector('input');
+      return { id, car: card.querySelector('select').value, checked };
+    });
+    const active = draft.filter(d => d.checked);
+    if (!active.length) return;
+    selection.assignments = grid.encode(draft);
+    selection.grid = grid.encode(active);
+    selection.rival = active[0].id;
+    select('mode', 'duel');
+    dialog.close();
+  };
   function picker(key, title, list) {
+    showGrid(false);
     $('#picker-title').textContent = title;
     $('.edit-link').hidden = key !== 'track';
     dialog.classList.toggle('four', list.length >= 4);
@@ -148,19 +257,13 @@
       const button = element('button');
       button.type = 'button';
       button.value = item.id;
-      button.setAttribute('aria-pressed', selection[key] === item.id && (key !== 'rival' || selection.mode === 'duel'));
+      button.setAttribute('aria-pressed', selection[key] === item.id);
       let hint, detail = item.description;
       if (key === 'stunt') {
         const scene = element('span', null, 'landscape');
         scene.style.backgroundImage = 'url(portal/' + item.photo + '.webp)';
         button.append(scene);
         hint = 'Hochofen · Freie Fahrt';
-      } else if (key === 'rival') {
-        const portrait = element('span', null, 'portrait');
-        portrait.dataset.driver = item.id;
-        button.append(portrait);
-        hint = item.difficulty + ' · ' + cars.find(c => c.id === item.car).name;
-        detail = item.style;
       } else if (key === 'track') {
         const map = element('canvas');
         map.width = 426;
@@ -209,7 +312,7 @@
   $('#prev').onclick = () => cycle(-1);
   $('#next').onclick = () => cycle(1);
   $('#car').onclick = () => picker('car', 'Fahrzeug', cars);
-  $('#rival').onclick = () => picker('rival', 'Gegner', drivers);
+  $('#rival').onclick = chooseGrid;
   $('#course').onclick = () => picker('track', 'Strecke', courses);
   $('#stunts').onclick = () => picker('stunt', 'Stunts üben', practice);
   $('#gear').onclick = () => picker('gear', 'Getriebe', gears);

@@ -22,8 +22,9 @@
   const transmission = choice.get('gear') === 'manual' ? 'manual' : 'auto';
   const manual = transmission === 'manual';
   const practice = choice.get('mode') === 'free';
-  const duel = choice.get('mode') === 'duel';
-  let rival;
+  const competing = choice.get('mode') === 'duel';
+  const drivers = competing ? StuntExGrid.parse(choice.get('grid'), choice.get('rival')) : [];
+  const rivals = [];
   const trackChoice = choice.get('track') || '';
   const customKey = trackChoice.startsWith('custom:') ? trackChoice.slice('custom:'.length) : null;
   const wantsCustom = trackChoice === 'custom' || customKey !== null;
@@ -37,14 +38,15 @@
   const menu = byId('menu');
   const resumeButton = byId('resume');
   const resetButton = byId('reset-car');
-  if (!practice && !duel) resetButton.querySelector('span').textContent = 'Zurücksetzen (+3 s)';
+  if (!practice && !competing) resetButton.querySelector('span').textContent = 'Zurücksetzen (+3 s)';
   const timeDisplay = byId('clock');
   const speedDisplay = byId('speed');
   const gearDisplay = byId('gear');
   const revDisplay = byId('rpm');
   const gateDisplay = byId('gates');
   const timeLabel = byId('time-label');
-  const rivalTime = byId('rival-time');
+  const positions = byId('positions');
+  const standings = byId('standings');
   const viewDisplay = byId('view-name');
   const viewNames = { cockpit: 'Cockpit', chase: 'Verfolgung', tv: 'Strecke', orbit: 'Rundblick' };
   const views = Object.keys(viewNames);
@@ -58,7 +60,7 @@
     } catch { /* The race also works with storage disabled. */ }
     if (Number.isFinite(best)) byId('best').textContent = formatTime(best);
   }
-  if (!practice && !duel) {
+  if (!practice && !competing) {
     readBest();
     window.addEventListener('storage', event => { if (event.key === bestKey) readBest(); });
   }
@@ -79,6 +81,70 @@
     game.view = views[(views.indexOf(game.view) + 1) % views.length];
     viewDisplay.textContent = viewNames[game.view];
     flash(viewNames[game.view]);
+  }
+
+  const player = { id: 'player', name: 'Du', car: carId, color: '#ffce75' };
+  const carNames = new Map(StuntExCars.map(c => [c.id, c.name]));
+  const rows = new Map();
+  function rowFor(driver, full) {
+    const row = document.createElement('li');
+    row.style.setProperty('--driver', driver.color);
+    row.classList.toggle('self', driver === player);
+    for (const [part, text] of [
+      ['place', ''], ['number', driver.number ?? '◆'],
+      ['name', full ? driver.name : driver.name.split(' ')[0]], ['model', carNames.get(driver.car)], ['score', ''],
+    ]) {
+      const span = document.createElement('span');
+      span.className = part;
+      span.textContent = text;
+      row.append(span);
+    }
+    return row;
+  }
+  function classification(race, poses) {
+    const replay = race.mode === 'replay' ? race.rec[race.replay.i] : null;
+    return StuntExGrid.standings([
+      { driver: player, pos: race.car.pos, stunt: race.car.stunt,
+        nextCheckpoint: replay?.nextCheckpoint ?? race.nextCheckpoint,
+        finishTime: race.mode === 'finished' ? race.time : replay?.finishTime },
+      ...poses.map((pose, i) => ({ driver: drivers[i], pos: pose.pos, stunt: pose.stunt,
+        nextCheckpoint: pose.nextCheckpoint, finishTime: pose.finishTime })),
+    ], track.checkpoints);
+  }
+  function updatePositions(race, poses) {
+    const order = classification(race, poses);
+    const place = order.find(r => r.driver === player).rank;
+    const label = (race.mode === 'replay' ? 'Replay · ' : '') + 'Platz ' + place + ' / ' + order.length;
+    if (timeLabel.textContent !== label) timeLabel.textContent = label;
+    order.forEach(({ driver, rank, finishTime }, i) => {
+      const row = rows.get(driver.id);
+      if (positions.children[i] !== row) positions.insertBefore(row, positions.children[i] ?? null);
+      if (row.firstChild.textContent !== String(rank)) row.firstChild.textContent = rank;
+      const time = finishTime == null ? '' : formatTime(finishTime);
+      if (row.lastChild.textContent !== time) {
+        row.lastChild.textContent = time;
+        row.classList.toggle('across', !!time);
+      }
+    });
+  }
+  function showStandings(finished) {
+    const poses = rivals.map((r, i) => game.mode === 'replay' ? game.rec[game.replay.i].rivals[i] : r.snapshot());
+    const order = classification(game, poses);
+    standings.replaceChildren(...order.map(({ driver, rank, finishTime, nextCheckpoint }) => {
+      const row = rowFor(driver, true);
+      row.firstChild.textContent = rank;
+      if (finishTime != null) row.lastChild.textContent = formatTime(finishTime);
+      else if (finished) {
+        const metres = Math.max(1, Math.ceil(rivals[drivers.indexOf(driver)].distanceToFinish()));
+        row.lastChild.textContent = metres + ' m übrig';
+      } else row.lastChild.textContent = nextCheckpoint + ' / ' + track.checkpoints.length;
+      return row;
+    }));
+    if (finished) {
+      const rank = order.find(r => r.driver === player).rank;
+      const tied = order.filter(r => r.rank === rank).length > 1;
+      byId('menu-title').textContent = tied ? 'Platz ' + rank + ' geteilt' : rank === 1 ? 'Gewonnen!' : 'Platz ' + rank + ' von ' + order.length;
+    }
   }
 
   // Fit the whole course to the map once, then add the current gate and car each frame.
@@ -113,30 +179,55 @@
       mapContext.fillStyle = '#ffcb70';
       mapContext.fillRect(mapX(gate.x) - 4, mapY(gate.z) - 4, 8, 8);
     }
-    if (rival) {
+    const px = Math.max(8, Math.min(map.width - 8, mapX(race.car.pos[0])));
+    const py = Math.max(8, Math.min(map.height - 8, mapY(race.car.pos[2])));
+    const occupied = [[px, py]];
+    for (const rival of rivals) {
       const position = rival.model.position;
+      // Separate overlapping dots on the small map without moving the
+      // underlying cars. The line points back to the exact track position.
+      const x = mapX(position.x), y = mapY(position.z);
+      let u = x, v = y;
+      for (let k = 0; k < 24 && occupied.some(([a, b]) => (u - a) ** 2 + (v - b) ** 2 < 13 ** 2); k++) {
+        const r = 14 + Math.floor(k / 8) * 12;
+        u = Math.max(7, Math.min(map.width - 7, x + Math.cos(k * Math.PI / 4) * r));
+        v = Math.max(7, Math.min(map.height - 7, y + Math.sin(k * Math.PI / 4) * r));
+      }
+      occupied.push([u, v]);
+      if (x !== u || y !== v) {
+        mapContext.beginPath();
+        mapContext.moveTo(x, y);
+        mapContext.lineTo(u, v);
+        mapContext.strokeStyle = rival.driver.color;
+        mapContext.lineWidth = 2;
+        mapContext.stroke();
+      }
       mapContext.beginPath();
-      mapContext.arc(mapX(position.x), mapY(position.z), 8, 0, 2 * Math.PI);
+      mapContext.arc(u, v, 6, 0, 2 * Math.PI);
       mapContext.fillStyle = rival.driver.color;
       mapContext.fill();
       mapContext.strokeStyle = '#142027';
       mapContext.lineWidth = 2;
       mapContext.stroke();
     }
-    const px = Math.max(5, Math.min(map.width - 5, mapX(race.car.pos[0])));
-    const py = Math.max(5, Math.min(map.height - 5, mapY(race.car.pos[2])));
     mapContext.beginPath();
-    mapContext.arc(px, py, 5, 0, 2 * Math.PI);
-    mapContext.fillStyle = '#ff7554';
+    if (competing) {
+      mapContext.moveTo(px, py - 8);
+      mapContext.lineTo(px + 8, py);
+      mapContext.lineTo(px, py + 8);
+      mapContext.lineTo(px - 8, py);
+      mapContext.closePath();
+    } else mapContext.arc(px, py, 5, 0, 2 * Math.PI);
+    mapContext.fillStyle = competing ? player.color : '#ff7554';
     mapContext.fill();
-    mapContext.strokeStyle = '#fff4da';
+    mapContext.strokeStyle = competing ? '#10171b' : '#fff4da';
     mapContext.lineWidth = 2;
     mapContext.stroke();
   }
   const hud = {
     msg: showMessage,
     flash(text) {
-      if (text === '+3 s recovery') flash(duel ? 'Zurückgesetzt' : 'Zurückgesetzt · +3 s');
+      if (text === '+3 s recovery') flash(competing ? 'Zurückgesetzt' : 'Zurückgesetzt · +3 s');
       else if (text.startsWith('Missed part of the track')) flash('Es fehlen noch Kontrollpunkte.');
       else flash(text);
     },
@@ -154,8 +245,9 @@
       // Keep the shifter running in the exterior views and on replay time.
       const animationTime = race.mode === 'replay' ? race.replay.t : race.mode === 'countdown' ? -race.count : race.time;
       cockpit.update(race.car, animationTime, race.visualSteer);
-      gateDisplay.textContent = race.mode === 'replay' ? '–' : (race.nextCheckpoint || 0) + '/' + track.checkpoints.length;
       const replay = race.mode === 'replay';
+      const currentGate = replay ? race.rec[race.replay.i].nextCheckpoint : race.nextCheckpoint;
+      gateDisplay.textContent = currentGate + '/' + track.checkpoints.length;
       resetButton.hidden = race.mode !== 'drive' || !(race.car.tumble?.time > .5 ||
         race.time < race.offerResetUntil || race.offCourse);
       const impact = replay ? race.rec[race.replay.i].impact : race.impact;
@@ -167,16 +259,7 @@
           camera.rotateZ(kick * impact.side * .05);
         }
       }
-      if (rival) {
-        rival.present(race, camera);
-        if (race.mode !== 'replay') {
-          timeLabel.textContent = rival.playerAhead(race) ? 'Platz 1 / 2' : 'Platz 2 / 2';
-          if (rival.finishTime !== null && rivalTime.hidden) {
-            rivalTime.textContent = formatTime(rival.finishTime);
-            rivalTime.hidden = false;
-          }
-        }
-      }
+      if (competing) updatePositions(race, rivals.map((r, i) => r.present(race, camera, i)));
       drawMap(race);
     },
     replay(time) { timeDisplay.textContent = formatTime(time); },
@@ -218,12 +301,16 @@
     snapshot() {
       const frame = super.snapshot();
       frame.braking = this.braking;
-      if (rival) frame.rival = rival.snapshot();
+      frame.nextCheckpoint = this.nextCheckpoint;
+      if (competing) {
+        frame.rivals = rivals.map(r => r.snapshot());
+        frame.finishTime = this.mode === 'finished' ? this.time : null;
+      }
       if (this.impact && this.time - this.impact.time < .32) frame.impact = this.impact;
       return frame;
     }
     afterPhysicsStep(dt) {
-      const hit = rival?.advanceStep(dt, this.car);
+      const hit = competing && StuntExRivals.advanceField(rivals, dt, this.car);
       const speed = Math.max(hit?.speed || 0, this.car.bodyImpact);
       if (speed > 1.5 && (!this.impact || this.time - this.impact.time > .12)) {
         this.impact = { time: this.time, strength: Math.min(1, speed / 15), side: hit?.side || 0 };
@@ -248,20 +335,20 @@
     recover(automatic) {
       super.recover(automatic);
       this.clearImpact();
-      // In a duel, losing speed and track position is the penalty.
-      if (rival) {
+      // In a race, losing speed and track position is the penalty.
+      if (competing) {
         this.penalty = 0;
-        StuntExContacts.clearSpawn(this.car, rival.car);
+        StuntExRivals.clearSpawn(this.car, rivals.map(r => r.car));
       }
     }
     finish() {
       this.mode = 'finished';
       showMessage('');
-      if (rival) {
-        const player = 'Du · ' + formatTime(this.time);
-        const score = rival.finishTime === null ? Math.ceil(rival.distanceToFinish()) + ' m zurück' : formatTime(rival.finishTime);
-        const other = rival.driver.name + ' · ' + score;
-        byId('result').textContent = player + '\n' + other;
+      if (competing) {
+        // The regular 30 Hz recording happens before the final gate check.
+        // Include the classified finish even when it falls between frames.
+        if (this.rec.at(-1)?.t === this.time) this.rec.pop();
+        this.rec.push(this.snapshot());
         openMenu();
         return;
       }
@@ -289,21 +376,26 @@
   byId('race-setup').textContent = [track.name, game.carData.name, gearbox].join(' · ');
   byId('times').hidden = byId('map-legend').hidden = byId('race-help').hidden = practice;
   byId('practice-label').hidden = !practice;
-  if (duel) {
-    const driver = StuntExRivals.getDriver(choice.get('rival'));
-    const car = await assets.loadCar(driver.car);
-    rival = new StuntExRivals.Rival(track, driver, car, game.collision);
-    rival.addModel(world, car);
-    byId('view').closest('main').setAttribute('aria-label', 'StuntEx Duell gegen ' + driver.name);
+  if (competing) {
+    for (const driver of drivers) {
+      const car = await assets.loadCar(driver.car);
+      const rival = new StuntExRivals.Rival(track, driver, car, game.collision, rivals.length, drivers.length);
+      rival.addModel(world, car);
+      rivals.push(rival);
+    }
+    const title = drivers.length === 1 ? 'Duell gegen ' + drivers[0].name : 'Rennen mit ' + (drivers.length + 1) + ' Autos';
+    const main = byId('view').closest('main');
+    main.setAttribute('aria-label', 'StuntEx ' + title);
+    main.classList.add('competing');
+    menu.classList.add('race-menu');
     byId('best').parentElement.hidden = true;
-    byId('rival').hidden = false;
-    byId('rival-name').textContent = driver.name;
-    byId('rival').style.setProperty('--rival', driver.color);
-    byId('map').setAttribute('aria-label', 'Streckenkarte mit beiden Wagen und nächstem Kontrollpunkt');
-    byId('race-setup').textContent += ' · Duell gegen ' + driver.name;
-    byId('race-help').textContent = 'Durchfahre alle Kontrollpunkte und komm als Erster ins Ziel. Lass beim Überholen Platz. Bei Berührung können beide Wagen ausbrechen.';
+    positions.hidden = standings.hidden = false;
+    for (const driver of [player, ...drivers]) rows.set(driver.id, rowFor(driver, false));
+    byId('map').setAttribute('aria-label', 'Streckenkarte mit allen Wagen und nächstem Kontrollpunkt');
+    byId('race-setup').textContent += ' · ' + title;
+    byId('race-help').textContent = 'Durchfahre alle Kontrollpunkte und komm als Erster ins Ziel. Die Raute auf der Karte bist du. Die Punkte haben die Farben deiner Gegner.';
     byId('recover').textContent = 'Zurücksetzen';
-    document.title = 'Duell gegen ' + driver.name + ' · ' + track.name + ' · StuntEx';
+    document.title = title + ' · ' + track.name + ' · StuntEx';
   }
   if (practice) {
     if (game.practiceStart) byId('practice-label').textContent = game.practiceStart.name;
@@ -362,14 +454,9 @@
     clearInput();
     const finished = game.mode === 'finished';
     byId('menu-title').textContent = finished ? 'Im Ziel!' : 'Pause';
-    if (finished && rival) {
-      byId('menu-title').textContent = rival.finishTime === null ? 'Duell gewonnen!' : rival.driver.name + ' gewinnt';
-      if (rival.finishTime !== null && formatTime(game.time) === formatTime(rival.finishTime)) {
-        byId('menu-title').textContent = 'Unentschieden';
-      }
-    }
+    if (competing) showStandings(finished);
     resumeButton.textContent = finished ? 'Wiederholung' : game.mode === 'replay' ? 'Weiter ansehen' : 'Weiterfahren';
-    byId('result').hidden = !finished;
+    byId('result').hidden = competing || !finished;
     byId('recover').hidden = game.mode !== 'drive';
     audio.ctx?.suspend().catch(() => {});
     menu.showModal();
@@ -383,8 +470,7 @@
     clearInput();
     byId('flash').hidden = true;
     timeLabel.textContent = 'Rundenzeit';
-    rivalTime.hidden = true;
-    rival?.restart();
+    for (const rival of rivals) rival.restart();
     game.view = 'cockpit';
     game.restart();
     if (menu.open) closeMenu();
@@ -410,7 +496,6 @@
     if (game.mode === 'finished') {
       game.startReplay();
       timeLabel.textContent = 'Wiederholung';
-      rivalTime.hidden = true;
     }
     closeMenu();
   });
@@ -441,7 +526,7 @@
       world.followCamera(camera);
       audio.update(game.car);
       renderer.render(world.scene, camera);
-      if (game.view === 'cockpit' && duel) cockpit.drawMirror?.(renderer, world.scene, camera, now);
+      if (game.view === 'cockpit' && competing) cockpit.drawMirror?.(renderer, world.scene, camera, now);
     }
     frame = requestAnimationFrame(render);
   }
