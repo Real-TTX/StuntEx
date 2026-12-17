@@ -77,7 +77,80 @@ test('short ramp start fits five cars and restarts in the same slots', () => {
   for (let i = 0; i < 720; i++) advanceField(rivals, dt, player);
   rivals.forEach(r => r.restart());
   assert.deepEqual(rivals.map(r => r.snapshot()), start);
-  run(tight);
+  for (const r of run(tight)) {
+    assert.equal(r.recoveries, 0, r.driver.name);
+    assert.ok(r.finishTime < 30, 'clear the parked car on the first attempt');
+  }
+});
+
+for (const [name, points, cars] of [
+  ['Left hairpin', [[100, 100], [140, 100], [120, 65]], Array(4).fill('prototype')],
+  ['Short landing', [[100, 100], [180, 100], [180, 140], [100, 140]], ['rally', 'muscle', 'turbo', 'prototype']],
+  ['Uphill grid', [[100, 100], [140, 100], [120, 135]], Array(4).fill('turbo')],
+]) {
+  test(name + ' lets the entire field pass a stationary player without a reset', () => {
+    const course = StuntExCustomTrack.build({ name, points: points.map(([x, z]) => ({ x, z, ramp: true })) });
+    const entrants = drivers.map((d, i) => ({ ...d, car: cars[i] }));
+    for (const r of run(course, entrants)) {
+      assert.equal(r.recoveries, 0, r.driver.name);
+      assert.ok(r.finishTime < 40, r.driver.name);
+    }
+  });
+}
+
+test('a pinned driver physically backs away and drives past the obstacle', () => {
+  const { player, rivals } = grid(track, [{ ...drivers[1], car: 'rally' }]);
+  const [r] = rivals;
+  const forward = r.car.local([0, 0, -1]);
+  player.reset(V.madd(r.car.pos, forward, 4.6), r.safe.yaw);
+  for (let i = 0; i < 120; i++) player.step(dt, stop);
+  let start, backed = 0;
+  for (let i = 0; i < 12 / dt && !r.nextCheckpoint; i++) {
+    player.step(dt, stop);
+    advanceField(rivals, dt, player);
+    if (r.car.gear === -1) {
+      start ??= r.car.pos;
+      backed = Math.max(backed, V.dot(V.sub(start, r.car.pos), forward));
+    }
+  }
+  assert.ok(backed > 2 && backed < 4, 'use a short reverse manoeuvre');
+  assert.equal(r.recoveries, 0);
+  assert.equal(r.nextCheckpoint, 1);
+});
+
+test('a driver blocked on both ends waits until the rear lane clears', () => {
+  const { rivals: [r] } = grid(track, [drivers[1]]);
+  const forward = r.car.local([0, 0, -1]);
+  const front = { pos: V.madd(r.car.pos, forward, 4.6) };
+  const rear = { pos: V.madd(r.car.pos, forward, -5.5) };
+  // Hold the car in place while the driver samples traffic.
+  for (let i = 0; i < 2 / dt; i++) {
+    r.plan(dt, [front, r.car, rear]);
+    assert.ok(!r.control?.reverse);
+  }
+  for (let i = 0; i < 4; i++) r.plan(dt, [front, r.car]);
+  assert.ok(r.control.reverse && r.control.throttle > 0);
+  for (let i = 0; i < 4; i++) r.plan(dt, [front, r.car, rear]);
+  assert.ok(r.control.brake && !r.control.throttle);
+});
+
+test('slow forward progress keeps the driver in the race, a permanent stop does not', () => {
+  const { player, rivals } = grid(track, [drivers[0]]);
+  const [r] = rivals;
+  const input = r.input.bind(r);
+  // Limit pace through the drivetrain without touching the timer or position.
+  r.input = cars => ({
+    ...input(cars),
+    throttle: Math.max(0, Math.min(.4, 1.9 - r.car.speed)),
+    brake: Math.max(0, Math.min(1, r.car.speed - 1.9)),
+  });
+  r.advanceTo(18, player);
+  assert.equal(r.recoveries, 0);
+  assert.equal(r.nextCheckpoint, 1);
+  r.input = () => stop;
+  r.advanceTo(32, player);
+  assert.equal(r.recoveries, 1);
+  assert.equal(r.nextCheckpoint, 0, 'restart before the run-up without skipping a gate');
 });
 
 test('recovery checks every lane and leaves all four occupants untouched', () => {

@@ -17,7 +17,9 @@ StuntEx ist ein eigenständiges 3D-Stuntrennspiel für MatGame, inspiriert von d
 | 33 | Tara Vega | Schwer | Vela Turbo |
 | 44 | Juri Falk | Profi | Orion P1 |
 
-Dein Auto ist auf der Karte mit einer Raute markiert. Jeder Gegner hat eine feste Farbe und Startnummer. Die KI überholt und reagiert auch auf die anderen Gegner. Bei einer Berührung können beide Fahrzeuge ausbrechen. Im Looping zählt der räumliche Abstand. Auf größeren Bildschirmen zeigt der Rückspiegel, wer dir folgt.
+Dein Auto ist auf der Karte mit einer Raute markiert. Jeder Gegner hat eine feste Farbe und Startnummer. Bei einer Berührung können beide Fahrzeuge ausbrechen. Im Looping zählt der räumliche Abstand. Auf größeren Bildschirmen zeigt der Rückspiegel, wer dir folgt.
+
+In engen Kurven halten die Gegner Abstand und lassen sich Zeit zum Überholen. Vor kurzen Rampen mit einer scharfen Kurve dahinter bremsen sie schon vor dem Absprung. Klemmt ein Gegner nach einem Kontakt fest, setzt er bei freier Bahn kurz rückwärts. Solange er dem nächsten Kontrollpunkt näher kommt, darf er sich auch im Stau mehr Zeit lassen.
 
 Die Reihenfolge hängt von den passierten Kontrollpunkten und dem Abstand zum nächsten Kontrollpunkt ab. Bei deiner Zieldurchfahrt siehst du die Zeiten aller Fahrer im Ziel und die verbleibende Strecke für die anderen. Die Wiederholung zeigt das gesamte Feld.
 
