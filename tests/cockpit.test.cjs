@@ -6,65 +6,120 @@ for (const name of ['math', 'physics', 'assets', 'free-assets', 'cars', 'cockpit
   require('../stunts/' + name + '.js');
 }
 
-// Keep this test independent of the renderer. Collect the actual named SVG
-// parts so missing selector components fail when the cockpit wires them up.
-function instruments(vehicle, manual) {
-  const { spec } = new StuntExAssets().loadCar(vehicle.id);
-  const panel = Object.create(StuntExCockpit.prototype);
-  const style = { setProperty() {} };
-  panel.container = {
-    dataset: {}, style,
-    firstElementChild: {
-      querySelector() {},
-      querySelectorAll() {
-        return Array.from(panel.container.innerHTML.matchAll(/data-part="([^"]+)"/g), ([, part]) => ({
-          dataset: { part }, setAttribute(key, value) { this[key] = value; }
-        }));
-      }
-    }
-  };
-  panel.overlay = { dataset: {}, style, setAttribute() {}, prepend() {} };
-  panel.resize = () => {};
-  panel.prefix = 'test-';
-  panel.car = { spec, modelId: vehicle.id };
-  panel.configure(vehicle.id, manual, spec.numGears);
-  return panel;
+function vehicle(info, manual) {
+  const { spec } = new StuntExAssets().loadCar(info.id);
+  return { modelId: info.id, spec, manual, kmh: 124, rpm: 4350, gear: 1, steer: .12 };
 }
 
-test('race wheels use paddles, omit gloves and share the live wheel with the outside view', () => {
-  for (const id of ['formula', 'prototype']) {
-    const vehicle = StuntExCars.find(car => car.id === id);
-    for (const manual of [true, false]) {
-      const { parts, container, overlay } = instruments(vehicle, manual);
-      assert.equal(parts.model.textContent, vehicle.name.toUpperCase());
-      assert.equal(parts.transmission.textContent, manual ? 'SEQ' : 'AUTO');
-      assert.ok(parts['up-paddle'] && parts['down-paddle']);
-      assert.equal(Boolean(parts['prototype-dash']), id === 'prototype');
-      assert.doesNotMatch(container.innerHTML, /-hand"|url\(#test-(suede|cloth)\)/);
-      assert.ok(overlay.innerHTML.includes('#' + parts.wheel.id));
+test('manual selectors traverse neutral, use separate reverse slots and reset when a replay rewinds', () => {
+  for (const info of StuntExCars.filter(v => !v.sequential)) {
+    const panel = new StuntExCockpit(), car = vehicle(info, true);
+    panel.update(car, 0);
+    const slots = new Set();
+    for (let gear = -1; gear <= info.gears; ++gear) {
+      car.gear = gear;
+      panel.update(car, gear + 2);
+      assert.equal(panel.shifting, true);
+      panel.update(car, gear + 2.4);
+      assert.deepEqual(panel.knob, panel.positions[gear]);
+      slots.add(panel.knob.join(','));
     }
+    assert.equal(slots.size, info.gears + 2);
+    // 2 to 3 crosses the H in both directions.
+    car.gear = 2;
+    panel.update(car, 0);
+    assert.deepEqual(panel.knob, panel.positions[2]);
+    assert.equal(panel.shifting, false);
+    car.gear = 3;
+    panel.update(car, 1);
+    panel.update(car, 1.16);
+    assert.ok(Math.abs(panel.knob[0] + 23) < .001);
+    assert.equal(panel.knob[1], 0);
+    panel.update(car, 2.5);
+    assert.equal(panel.shifting, false);
   }
 });
 
-test('each road car has a distinct reverse slot, all forward gates and one lamp per automatic ratio', () => {
-  for (const vehicle of StuntExCars.filter(car => !car.sequential)) {
-    const panel = instruments(vehicle, true);
-    assert.equal(panel.parts.model.textContent, vehicle.name.toUpperCase());
-    assert.equal(panel.count, vehicle.gears);
-    assert.ok(panel.parts['left-hand'] && panel.parts['right-hand']);
-    const slots = new Set();
-    for (let gear = -1; gear <= vehicle.gears; gear++) {
-      const target = panel.positions[gear];
-      assert.ok(target, vehicle.name + ' gear ' + gear);
-      slots.add(target.join(','));
-      panel.shift(target, 0);
-      if (panel.plate.length) panel.moveLever(1000);
-      assert.deepEqual(panel.knob, target);
-      panel.gear = gear;
-    }
-    assert.equal(slots.size, vehicle.gears + 2);
-    const auto = instruments(vehicle, false);
-    const lamps = auto.container.innerHTML.match(/data-part="ratios">([\s\S]*?)<\/g>/)[1];
-    assert.equal(lamps.match(/<rect /g).length, vehicle.gears);
+test('automatics keep the selector in drive between forward ratios and animate the ratio separately', () => {
+  for (const info of StuntExCars.filter(v => !v.sequential)) {
+    const panel = new StuntExCockpit(), car = vehicle(info, false);
+    panel.update(car, 1);
+    const drive = panel.knob;
+    car.gear = 2;
+    panel.update(car, 1.1);
+    assert.equal(panel.pulse, 1);
+    assert.deepEqual(panel.knob, drive);
+    car.gear = -1;
+    panel.update(car, 2);
+    panel.update(car, 2.16);
+    assert.ok(Math.abs(panel.knob[1]) < .001);
+    panel.update(car, 2.5);
+    assert.ok(panel.knob[1] < 0);
+    assert.equal(panel.label, 'R');
+    assert.equal(panel.pulse, 0);
   }
+});
+
+test('F6 and P1 use opposite paddles for upshifts and downshifts in either transmission mode', () => {
+  for (const info of StuntExCars.filter(v => v.sequential)) for (const manual of [true, false]) {
+    const panel = new StuntExCockpit(), car = vehicle(info, manual);
+    panel.update(car, 0);
+    assert.equal(panel.shifting, false);
+    assert.equal(panel.positions, null);
+    car.gear = 6;
+    panel.update(car, 1);
+    assert.equal(panel.paddle, 1);
+    assert.equal(panel.shifting, true);
+    car.gear = 5;
+    panel.update(car, 2);
+    assert.equal(panel.paddle, -1);
+    panel.update(car, 4);
+    assert.equal(panel.shifting, false);
+  }
+});
+
+// Exercise every live canvas branch and verify that static surfaces are
+// reused. No browser DOM elements are needed other than texture canvases.
+function context() {
+  const gradient = { addColorStop() {} };
+  const labels = [];
+  const c = { labels, depth: 0, save() { this.depth++; }, restore() { this.depth--; },
+    createLinearGradient() { return gradient; }, fillText(label) { labels.push(label); } };
+  for (const method of ['beginPath', 'closePath', 'arc', 'clip', 'rect', 'roundRect',
+    'fillRect', 'fill', 'stroke', 'setLineDash', 'moveTo', 'lineTo', 'bezierCurveTo',
+    'quadraticCurveTo', 'rotate', 'scale', 'translate', 'drawImage']) c[method] = () => {};
+  return c;
+}
+
+test('all eight instrument clusters support small and wide engine surfaces, replay and resizes', t => {
+  const textures = [];
+  global.document = { createElement(tag) {
+    assert.equal(tag, 'canvas');
+    const surface = { getContext: () => context() };
+    textures.push(surface);
+    return surface;
+  } };
+  t.after(() => { delete global.document; });
+  const panel = new StuntExCockpit();
+  for (const info of StuntExCars) for (const manual of [true, false]) {
+    const car = vehicle(info, manual);
+    panel.update(car, 1);
+    const shift = { x: 10, y: 40, w: 124, h: 90 };
+    panel.drawShift(context(), shift, 2);
+    for (const rect of [{ x: 0, y: 600, w: 320, h: 110 }, { x: 0, y: 510, w: 1680, h: 230 }]) {
+      const c = context();
+      panel.draw(c, rect, 2);
+      assert.ok(c.labels.includes(car.kmh));
+      assert.ok(c.labels.includes(car.gear));
+      const count = textures.length;
+      car.gear = car.gear === 1 ? 2 : 1;
+      panel.update(car, 2, -.3);
+      panel.draw(c, rect, 2);
+      panel.drawShift(c, shift, 2);
+      assert.equal(textures.length, count, 'animating the wheel and gears reuses cached textures');
+      assert.equal(c.depth, 0);
+    }
+  }
+  panel.destroy();
+  assert.ok(textures.every(surface => surface.width === 1 && surface.height === 1));
 });

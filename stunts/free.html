@@ -7,8 +7,6 @@
   <title>Zeitfahren · StuntEx</title>
   <link rel="icon" href="portal/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="free.css">
-  <link rel="stylesheet" href="cockpit.css">
-  <link rel="stylesheet" href="rivals.css">
   <script defer src="vendor/three/three.min.js"></script>
   <script defer src="math.js"></script>
   <script defer src="cars.js"></script>
@@ -28,89 +26,55 @@
   <script defer src="contacts.js"></script>
   <script defer src="rivals.js"></script>
   <script defer src="grid.js"></script>
+  <script defer src="touch.js"></script>
+  <script defer src="race-hud.js"></script>
   <script defer src="free.js"></script>
 </head>
 <body>
   <main class="race" aria-label="StuntEx Zeitfahren">
     <canvas id="view" aria-label="Fahransicht"></canvas>
-    <div id="cockpit" hidden></div>
-    <header class="top">
-      <div class="timing panel">
-        <h1 id="track-name">Zeitfahren</h1>
-        <div id="times">
-          <span class="time-label" id="time-label">Rundenzeit</span>
-          <strong class="clock" id="clock">0:00,00</strong>
-          <div class="record">Bestzeit <span id="best">–</span></div>
-          <ol class="positions" id="positions" aria-label="Rennpositionen" hidden></ol>
-        </div>
-        <span class="time-label" id="practice-label" hidden>Freie Fahrt</span>
-      </div>
-      <div class="commands" aria-label="Rennoptionen">
-        <button type="button" class="command" id="camera" disabled title="Kamera wechseln (C)"><span class="camera-icon" aria-hidden="true"></span><span class="camera-text">Kamera</span></button>
-        <button type="button" class="command" id="pause" disabled title="Rennen pausieren (Esc)"><span class="pause-icon" aria-hidden="true"></span>Pause</button>
-      </div>
-      <button type="button" class="command" id="reset-car" hidden aria-keyshortcuts="R">
-        <kbd>R</kbd><span>Zurücksetzen</span>
-      </button>
-    </header>
     <div class="notice" role="status" id="notice">Strecke wird geladen …</div>
-    <div class="flash" role="status" id="flash" hidden></div>
-    <div class="instruments" aria-label="Fahrdaten">
-      <div class="map panel">
-        <canvas id="map" width="270" height="144" aria-label="Streckenkarte mit Fahrzeugposition und nächstem Kontrollpunkt"></canvas>
-        <div class="map-legend" id="map-legend"><span>Kontrollpunkte</span><strong id="gates">–</strong></div>
-      </div>
-      <div class="dashboard panel">
-        <div class="speed-line"><strong id="speed">0</strong><span>km/h</span><div class="shift"><span>Gang</span><b id="gear">1</b></div></div>
-        <div class="tach" title="Drehzahl"><i id="rpm"></i></div>
-        <div class="vehicle"><span id="car-name"></span><span id="view-name">Cockpit</span></div>
-      </div>
-    </div>
-    <div class="touch" aria-label="Fahrsteuerung">
-      <div class="steering">
-        <button type="button" data-key="ArrowLeft" aria-label="Links lenken">◀</button>
-        <button type="button" data-key="ArrowRight" aria-label="Rechts lenken">▶</button>
-      </div>
-      <div id="shift-controls" hidden>
-        <button type="button" data-shift="-1" aria-label="Herunterschalten">Gang −</button>
-        <button type="button" data-shift="1" aria-label="Hochschalten">Gang +</button>
-      </div>
-      <div class="pedals">
-        <button type="button" data-key="ArrowDown" aria-label="Bremsen oder rückwärts fahren">Bremse</button>
-        <button type="button" class="gas" data-key="ArrowUp" aria-label="Gas geben">Gas</button>
-      </div>
-    </div>
     <a class="error-exit" href="./" id="error-exit" hidden>Zur Garage</a>
     <noscript>Zum Fahren muss JavaScript aktiviert sein. <a href="./">Zur Garage</a></noscript>
+    <!-- WebGL draws the game. Keep semantic equivalents for assistive technology. -->
+    <div class="spoken">
+      <h1 id="track-name"></h1>
+      <span id="time-label"></span><span id="clock"></span>
+      <span>Bestzeit <span id="best">–</span></span>
+      <span id="practice-label" hidden>Freie Fahrt</span>
+      <ol id="positions" aria-label="Rennpositionen" hidden></ol>
+      <span id="flash" role="status" hidden></span>
+      <span id="car-name"></span><span id="view-name"></span>
+      <span id="speed">0</span> km/h · Gang <span id="gear">1</span>
+      <span>Kontrollpunkte <span id="gates"></span></span>
+    </div>
+    <button class="command" id="camera" disabled aria-keyshortcuts="C">Kamera wechseln</button>
+    <button class="command" id="pause" disabled aria-keyshortcuts="Escape">Pause</button>
+    <button class="command" id="reset-car" hidden aria-keyshortcuts="R">Zurücksetzen</button>
   </main>
   <dialog id="menu" aria-labelledby="menu-title">
-    <div class="menu-body">
-      <p class="course" id="race-setup"></p>
+    <div class="spoken">
+      <p id="race-setup"></p>
       <h2 id="menu-title">Pause</h2>
-      <p class="result" id="result" hidden></p>
+      <p id="result" hidden></p>
       <ol id="standings" aria-label="Rangliste" hidden></ol>
-      <div class="menu-actions">
-        <button id="resume" class="primary" type="button" autofocus>Weiterfahren</button>
-        <button id="restart" type="button">Neu starten</button>
-        <button id="recover" type="button">Zurücksetzen (+3 s)</button>
-        <button id="sound" type="button" aria-pressed="false">Ton aus</button>
-      </div>
-      <details>
-        <summary>Steuerung</summary>
-        <dl>
-          <div><dt>Gas / Bremse</dt><dd>↑ ↓ · W S</dd></div>
-          <div><dt>Lenken</dt><dd>← →</dd></div>
-          <div id="shift-help" hidden><dt>Hoch- / herunterschalten</dt><dd>A / Z</dd></div>
-          <div><dt>Handbremse</dt><dd>Leertaste</dd></div>
-          <div><dt>Kamera wechseln</dt><dd>C · 1–4</dd></div>
-          <div><dt>Zurücksetzen</dt><dd>R</dd></div>
-          <div><dt>Pause</dt><dd>Esc</dd></div>
-        </dl>
-        <p id="reverse-help"></p>
-        <p id="race-help">Passiere die Kontrollpunkte der Reihe nach und überquere die Ziellinie.</p>
-      </details>
-      <a class="exit" href="./">← Zur Garage</a>
+      <dl id="help-list" hidden>
+        <div><dt>Gas / Bremse</dt><dd>↑ ↓ · W S</dd></div>
+        <div><dt>Lenken</dt><dd>← →</dd></div>
+        <div id="shift-help" hidden><dt>Schalten</dt><dd>A / Z oder + / −</dd></div>
+        <div><dt>Handbremse</dt><dd>Leertaste</dd></div>
+        <div><dt>Kamera</dt><dd>C · 1–4</dd></div>
+        <div><dt>Zurücksetzen</dt><dd>R</dd></div>
+        <div><dt>Pause</dt><dd>Esc</dd></div>
+        <div><dt>Rückwärts</dt><dd id="reverse-help"></dd></div>
+      </dl>
     </div>
+    <button id="resume" autofocus>Weiterfahren</button>
+    <button id="restart">Neu starten</button>
+    <button id="recover">Zurücksetzen (+3 s)</button>
+    <button id="sound" aria-pressed="false">Ton aus</button>
+    <button id="help" aria-controls="help-list" aria-expanded="false">Steuerung</button>
+    <a id="garage" href="./">Zur Garage</a>
   </dialog>
 </body>
 </html>

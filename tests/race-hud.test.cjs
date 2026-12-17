@@ -1,0 +1,56 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+global.window = global;
+require('../stunts/race-hud.js');
+require('../stunts/math.js');
+require('../stunts/physics.js');
+require('../stunts/game.js');
+const { layout } = StuntExHud;
+const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const zero = { left: 0, top: 0, right: 0, bottom: 0 };
+const notch = { left: 44, top: 0, right: 44, bottom: 21 };
+
+for (const [width, height, safe] of [
+  [320, 568, zero], [390, 844, { ...zero, top: 47, bottom: 34 }], [430, 932, { ...zero, top: 59, bottom: 34 }],
+  [568, 285, notch], [667, 375, zero], [844, 390, notch], [932, 430, notch], [1024, 768, zero],
+]) {
+  test('driving controls and instruments fit ' + width + '×' + height, () => {
+    for (const inside of [false, true]) {
+      for (const manual of [true, false]) {
+        const view = layout({ width, height, safe, touch: true, inside, manual, replay: false, reset: true, racers: 5 });
+        const { buttons, dash, roster, times, mirror, map, meter, shift } = view;
+        assert.equal(buttons.length, manual ? 10 : 8);
+        for (const key of buttons) {
+          assert.ok(key.w >= 44 && key.h >= 44, key.id);
+          assert.ok(key.x >= safe.left && key.y >= safe.top, key.id);
+          assert.ok(key.x + key.w <= width - safe.right && key.y + key.h <= height - safe.bottom, key.id);
+        }
+        const parts = [...buttons, times, roster, mirror, map, meter, shift].filter(Boolean);
+        for (const [i, a] of parts.entries()) {
+          for (const b of parts.slice(i + 1)) assert.ok(!overlaps(a, b), JSON.stringify({ a, b }));
+        }
+        if (dash && width < height) assert.ok(buttons.every(key => !overlaps(key, dash)));
+        if (shift) assert.ok(shift.y > height * .54, 'leave chase view clear');
+      }
+    }
+  });
+}
+
+test('replays keep the camera and pause controls but disable the pedals', () => {
+  const view = layout({ width: 844, height: 390, safe: notch, touch: true, manual: true, replay: true });
+  assert.deepEqual(view.buttons.map(b => b.id), ['camera', 'pause']);
+});
+
+test('the game processes touch before reverse selection and preserves keyboard input', () => {
+  const state = { throttle: 0, brake: 1, steer: -.4, handbrake: false };
+  const game = { keys: new Set(), car: { manual: false, gear: 1, speed: 0 }, touch: { state: () => state } };
+  const input = () => StuntsGame.Game.prototype.input.call(game);
+  assert.deepEqual(input(), { steer: -.4, throttle: 1, brake: 0, reverse: true, handbrake: false });
+  game.car.speed = 10;
+  assert.deepEqual(input(), { steer: -.4, throttle: 0, brake: 1, reverse: false, handbrake: false });
+  game.keys.add('ArrowUp');
+  state.brake = 0;
+  state.handbrake = true;
+  assert.deepEqual(input(), { steer: -.4, throttle: 1, brake: 0, reverse: false, handbrake: true });
+});

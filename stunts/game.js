@@ -174,10 +174,16 @@
         throttle = Math.max(throttle, pad.buttons[7] ? pad.buttons[7].value : 0, pad.buttons[0] && pad.buttons[0].pressed ? 1 : 0);
         brake = Math.max(brake, pad.buttons[6] ? pad.buttons[6].value : 0, pad.buttons[1] && pad.buttons[1].pressed ? 1 : 0);
       }
-      // holding brake at a standstill selects reverse, as in Stunts
+      const touch = this.touch?.state();
+      if (touch) {
+        if (touch.steer) steer = touch.steer;
+        throttle = Math.max(throttle, touch.throttle);
+        brake = Math.max(brake, touch.brake);
+      }
+      // Holding brake at a standstill selects reverse.
       const reverse = brake > 0 && Math.abs(this.car.speed) < 1.5 && !throttle ? true : (this.car.gear === -1 && brake > 0);
       if (reverse && !this.car.manual) { const t = brake; brake = throttle; throttle = t; }
-      return { steer, throttle, brake, handbrake: has('Space'), reverse };
+      return { steer, throttle, brake, handbrake: has('Space') || !!touch?.handbrake, reverse };
     }
     tile() { return [Math.floor(this.car.pos[0] / S / 1024), Math.floor(-this.car.pos[2] / S / 1024)]; }
     checkGate(before, after) {
@@ -384,7 +390,7 @@
         return bi;
       });
       // Replays store the steering angle at the sample rate. Interpolate it
-      // together with wheel spin for the front wheels, hands and driver's gaze.
+      // together with wheel spin for the front wheels, dashboard and driver's gaze.
       this.visualSteer = car.steer;
       if (this.mode === 'replay') {
         const { i, t } = this.replay;

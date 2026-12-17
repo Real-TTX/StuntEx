@@ -12,6 +12,11 @@
   --dash: #142334;
   --gold: #ffcd36;
   --display: Pit, Impact, sans-serif;
+  --safe-x: max(env(safe-area-inset-left), env(safe-area-inset-right));
+  --safe-y: max(env(safe-area-inset-top), env(safe-area-inset-bottom));
+  --dialog-height: calc(100dvh - 2 * var(--safe-y) - 8px);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   font: 16px/1.3 "Segoe UI", Arial, sans-serif;
   color: var(--ink);
   background: #101725;
@@ -19,6 +24,13 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body, h1, h2 { margin: 0; }
+body, dialog {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+button, a, label, select { touch-action: manipulation; }
 a, button { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 button { font: inherit; cursor: pointer; border: 0; padding: 0; background: none; }
 :focus-visible { outline: 3px solid white; outline-offset: 3px; }
@@ -36,7 +48,7 @@ main { height: 100vh; height: 100dvh; min-height: 490px; display: flex; flex-dir
 }
 header {
   position: absolute; inset: 0 0 auto; z-index: 3; display: flex; align-items: flex-start;
-  justify-content: space-between; padding: max(2.7vh, 12px) max(2.4vw,env(safe-area-inset-left),12px);
+  justify-content: space-between; padding: max(2.7vh, 12px, env(safe-area-inset-top)) max(2.4vw, var(--safe-x), 12px);
   pointer-events: none;
 }
 header a, header button { pointer-events: auto; }
@@ -74,7 +86,7 @@ h1::after { top: 105%; left: 3%; height: 6%; width: 96%; background: linear-grad
   width: .85em; height: .85em; border: 2px solid currentColor;
   clip-path: polygon(0 0,38% 0,38% 38%,62% 38%,62% 0,100% 0,100% 38%,62% 38%,62% 62%,100% 62%,100% 100%,62% 100%,62% 62%,38% 62%,38% 100%,0 100%,0 62%,38% 62%,38% 38%,0 38%);
 }
-#car-view { width: 100%; height: 100%; position: absolute; inset: 0; touch-action: none; cursor: grab; }
+#car-view { width: 100%; height: 100%; position: absolute; inset: 0; touch-action: pan-y pinch-zoom; cursor: grab; }
 #car-view:active { cursor: grabbing; }
 .graphics-error { position: absolute; inset: 44% 15% auto; text-align:center; background: #102134e6; padding: 1.2em; }
 .car-switch {
@@ -86,7 +98,7 @@ h1::after { top: 105%; left: 3%; height: 6%; width: 96%; background: linear-grad
 .car-switch #car { min-width: 6.15em; padding-inline: .5em; white-space: nowrap; }
 .car-switch strong { font-weight: 800; transform: skewX(9deg); }
 .dashboard {
-  position: relative; padding: 0 max(2.7vw,16px) max(2.7vh,env(safe-area-inset-bottom),14px);
+  position: relative; padding: 0 max(2.7vw,var(--safe-x),16px) max(2.7vh,env(safe-area-inset-bottom),14px);
   background: repeating-linear-gradient(123deg,#ffffff03 0 2px,transparent 2px 6px),linear-gradient(#293d51,#101827 62%);
   border-top: 3px solid #8392a1; box-shadow: 0 -3px #172132, inset 0 3px #101e30, 0 -6px 26px #0a162351;
 }
@@ -165,7 +177,8 @@ h1::after { top: 105%; left: 3%; height: 6%; width: 96%; background: linear-grad
 }
 .arrows { width: 7%; aspect-ratio: .64; transform: skew(-9deg); background: currentColor; clip-path: polygon(0 0,45% 0,100% 50%,45% 100%,0 100%,55% 50%); }
 dialog {
-  color: var(--ink); width: min(94vw,850px); max-width: 96vw; max-height: 92dvh; padding: clamp(14px,2.5vw,32px);
+  color: var(--ink); width: min(94vw,850px); max-width: min(96vw, calc(100vw - 2 * var(--safe-x) - 8px));
+  max-height: min(92dvh, var(--dialog-height)); padding: clamp(14px,2.5vw,32px);
   background: linear-gradient(136deg,#2c465d,#121d2c 80%); border: 1px solid #899caf;
   border-top: 5px solid var(--gold); border-radius: 5px; box-shadow: 0 12px 52px #060b16a3;
 }
@@ -175,7 +188,10 @@ h2 { text-transform: uppercase; font: italic 800 clamp(2rem,4vw,3.5rem)/1 var(--
 .close { font: 32px/1 Arial; width: 42px; height: 42px; border: 1px solid #718398; border-radius: 4px; }
 #choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(205px,100%),1fr)); gap: 12px; }
 #choices button { display: flex; flex-direction: column; text-align: left; background: #101c2a; border-radius: 4px; overflow: hidden; border: 2px solid #415368; }
-#choices button[aria-pressed=true], #choices button:hover, .close:hover { border-color: var(--gold); }
+#choices button[aria-pressed=true] { border-color: var(--gold); }
+@media (hover: hover) {
+  #choices button:hover, .close:hover { border-color: var(--gold); }
+}
 #choices canvas { width: 100%; height: 132px; object-fit: contain; background: repeating-linear-gradient(0deg,#ffffff06 0 1px,transparent 1px 14px),repeating-linear-gradient(90deg,#ffffff06 0 1px,transparent 1px 14px),#192b3e; }
 #choices .readout { padding: 14px; gap: 6px; width: 100%; }
 #choices .readout > * { white-space: normal; overflow-wrap: anywhere; }
@@ -189,9 +205,9 @@ h2 { text-transform: uppercase; font: italic 800 clamp(2rem,4vw,3.5rem)/1 var(--
   .paddock { background-size: cover,auto 100%; background-position: center, 48% center; }
 }
 @media (max-width: 820px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
-  main { min-height: 535px; }
+  main { min-height: 450px; }
   .deck { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
-  .dashboard { padding-inline: 12px; }
+  .dashboard { padding-inline: max(12px,var(--safe-x)); }
   .paddock { background-size: cover, auto 100%; background-position: center, 28% bottom; }
   .control,.launch { height: clamp(67px,9vh,100px); }
   .control { padding-right: 8px; gap: 6px; }
@@ -204,7 +220,7 @@ h2 { text-transform: uppercase; font: italic 800 clamp(2rem,4vw,3.5rem)/1 var(--
   .car-switch { font-size: clamp(20px,4.4vw,28px); }
   .modes { justify-content: space-around; }
   .modes button { font-size: clamp(.85rem,3.8vw,1.4rem); padding-inline: .24em; }
-  h1 { font-size: min(18.5vw,10vh); top: 9vh; }
+  h1 { font-size: min(18.5vw,10dvh); top: max(9dvh, calc(max(12px, env(safe-area-inset-top)) + 54px)); }
   .utility { font-size: .92rem; padding: .65em .8em; }
   .tools { gap: .32rem; }
   #choices button { flex-direction: row; align-items: center; }
@@ -212,11 +228,11 @@ h2 { text-transform: uppercase; font: italic 800 clamp(2rem,4vw,3.5rem)/1 var(--
   #choices .readout { padding: 12px; gap: 3px; }
 }
 @media (max-height: 560px) and (orientation: landscape) {
-  main { min-height: 310px; }
-  .dashboard { padding: 0 12px max(9px,env(safe-area-inset-bottom)); }
+  main { min-height: 275px; }
+  .dashboard { padding: 0 max(12px,var(--safe-x)) max(9px,env(safe-area-inset-bottom)); }
   .modes { margin-bottom: 6px; }
   .modes button { font-size: .94rem; padding: 6px 10px 5px; }
-  .control,.launch { height: clamp(52px,14vh,68px); }
+  .control,.launch { height: clamp(52px,14dvh,68px); }
   .driver-pack { width: auto; height: 100%; }
   .readout { gap: 0; }
   .readout strong { font-size: 2.25vw; }
@@ -231,6 +247,14 @@ h2 { text-transform: uppercase; font: italic 800 clamp(2rem,4vw,3.5rem)/1 var(--
   #choices .readout { padding: 9px; gap: 3px; }
   #choices .readout strong { font-size: 1.3rem; }
   #choices .readout span { font-size: .85rem; }
+}
+@media (max-height: 620px) and (orientation: portrait) {
+  h1 { font-size: min(18.5vw,9dvh); }
+  .car-switch { bottom: 8px; }
+  .dashboard { padding-bottom: max(10px,env(safe-area-inset-bottom)); }
+  .modes { margin-bottom: 6px; }
+  .deck { gap: 7px; }
+  .control,.launch { height: clamp(54px,11dvh,63px); }
 }
 @media (max-width: 680px) and (orientation: landscape) {
   #choices {grid-template-columns: repeat(auto-fit,minmax(145px,1fr));}
@@ -270,7 +294,7 @@ h2 { text-transform: uppercase; font: italic 800 clamp(2rem,4vw,3.5rem)/1 var(--
 /* Keep the controls on screen while the grid scrolls on short devices. */
 .grid-picker[open] {
   display: flex; flex-direction: column; width: min(94vw, 1100px);
-  max-height: 95dvh; padding: clamp(14px, 2vw, 26px); overflow: hidden;
+  max-height: min(95dvh, var(--dialog-height)); padding: clamp(14px, 2vw, 26px); overflow: hidden;
 }
 .grid-picker .head { gap: clamp(10px, 2vw, 26px); margin-bottom: clamp(12px, 2.2vh, 20px); }
 .grid-picker h2 { margin-right: auto; }
@@ -411,7 +435,7 @@ h2 { text-transform: uppercase; font: italic 800 clamp(2rem,4vw,3.5rem)/1 var(--
   .opponent-car { margin-inline: 6px; }
 }
 @media (max-height: 350px) {
-  .grid-picker[open] { padding-block: 4px 8px; max-height: 98dvh; }
+  .grid-picker[open] { padding-block: 4px 8px; max-height: min(98dvh, var(--dialog-height)); }
   .grid-picker .head { margin-bottom: 4px; }
   .grid-actions { padding-top: 4px; }
   .driver-card { --tile: 82px; }
@@ -420,4 +444,15 @@ h2 { text-transform: uppercase; font: italic 800 clamp(2rem,4vw,3.5rem)/1 var(--
   #grid-status { font-size: .78rem; }
   .grid-actions { gap: 6px; }
   #rival .readout span { font-size: .63rem; }
+}
+@media (any-pointer: coarse) {
+  .utility, .car-switch button, .close, #apply-grid, .opponent-car select, .modes button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .modes button { white-space: nowrap; }
+  /* The close button stays in reach when the choice list scrolls. */
+  dialog[open]:not(.grid-picker) { display: flex; flex-direction: column; overflow: hidden; }
+  #choices { overflow-y: auto; overscroll-behavior: contain; grid-auto-rows: max-content; }
+  .edit-link { min-height: 44px; margin-top: 6px; }
 }

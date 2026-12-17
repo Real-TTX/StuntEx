@@ -31,7 +31,9 @@ Wähle in der Garage **Stunts üben** und dann [Looping](https://games.matcloud.
 
 ## Fahren
 
-- **↑ / ↓** geben Gas und bremsen, **← / →** lenken. Auf Touchscreens gibt es Fahrknöpfe.
+- **↑ / ↓** geben Gas und bremsen, **← / →** lenken. Mit der Leertaste ziehst du die Handbremse.
+- **Auf dem Handy** lenkst du mit dem linken Daumen. Tippe auf einen Pfeil oder ziehe zwischen den Pfeilen, um den Lenkeinschlag zu dosieren. Rechts kannst du direkt zwischen Gas und Bremse wechseln. Die Handbremse liegt darüber. Bei Handschaltung schaltest du mit **+** und **−**. Bei Automatik fährt der Wagen rückwärts, wenn du im Stand die Bremse hältst.
+- Alle acht Autos haben ein eigenes Cockpit ohne eingeblendete Hände. Die Instrumente, das HUD und die Rennmenüs werden zusammen mit der Strecke in WebGL ausgegeben.
 - Bei **Handschaltung** schaltet **A** hoch und **Z** herunter. Auch **+ / −** funktionieren. Sprint RS und Vektor V8 haben vier Gänge. Apex GT, Nord Rallye, Vela Turbo und Lido S haben fünf. Im offenen Vektor F6 und im geschlossenen Orion P1 schaltest du mit zwei Wippen durch sechs Gänge. Alle acht Wagen bieten auch eine Automatik.
 - **C** wechselt die Kamera. Mit **1** kommst du direkt ins Cockpit. **2**, **3** und **4** schalten auf Verfolgung, Streckenkamera und Rundblick. Beim Gangwechsel blenden alle drei Außenansichten die animierte Schaltkulisse oder das Lenkrad mit Wippen ein. **Esc** öffnet die Pause.
 - **R** bringt dich zum letzten sicheren Kontrollpunkt oder zum Start der Übung. Nach einem Unfall oder weit abseits der Strecke kannst du auch auf **Zurücksetzen** tippen. Im Zeitfahren kostet das drei Sekunden. Beim Rennen gegen die KI und in der freien Fahrt gibt es keinen Zeitzuschlag.

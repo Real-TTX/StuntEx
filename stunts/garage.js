@@ -303,6 +303,7 @@
     }
     dialog.showModal();
     dialog.scrollTop = 0;
+    choices.scrollTop = 0;
     if (key === 'car') choices.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
   }
   function cycle(step) {

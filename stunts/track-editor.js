@@ -188,7 +188,8 @@
     }
     let nearest = 0;
     track.points.forEach((node, i) => { if (distance(p, node) < distance(p, track.points[nearest])) nearest = i; });
-    const hit = Math.max(12, 17 * api.width / canvas.clientWidth);
+    const touch = event.pointerType === 'touch';
+    const hit = Math.max(12, (touch ? 22 : 17) * api.width / canvas.clientWidth);
     const badge = badges.find(b => Math.abs(p.x-b.x) <= b.size*26 && Math.abs(p.z-b.z) <= b.size*15);
     if (badge && distance(p, track.points[nearest]) > 12) { choose(badge.i); return; }
     if (distance(p, track.points[nearest]) > hit) {
@@ -201,11 +202,15 @@
       return;
     }
     choose(nearest);
-    drag = { id: event.pointerId, dx: track.points[point].x - p.x, dz: track.points[point].z - p.z };
+    drag = { id: event.pointerId, dx: track.points[point].x - p.x, dz: track.points[point].z - p.z,
+      touch, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return;
+    // Let a tap select a point without moving it a grid step under the finger.
+    if (drag.touch && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return;
+    drag.touch = false;
     const p = position(event), node = track.points[point];
     const x = api.snap(p.x + drag.dx, api.width), z = api.snap(p.z + drag.dz, api.height);
     if (node.x === x && node.z === z) return;

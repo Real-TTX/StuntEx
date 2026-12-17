@@ -6,15 +6,42 @@
   notice.classList.add('busy');
   const renderer = new THREE.WebGLRenderer({ canvas: byId('view'), antialias: true });
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 6000);
+  const canvas = renderer.domElement;
+  const mobile = matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+  // Mobile WebKit can lose the composited WebGL image when a live drawing
+  // buffer changes size. Keep it stable and project into the CSS aspect.
+  const stableBuffer = mobile && /AppleWebKit/.test(navigator.userAgent) && !/Chrom(e|ium)\/|Android/.test(navigator.userAgent);
+  let bufferSide = 0;
+  let dirty = true;
   function resize() {
-    const canvas = renderer.domElement;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
-    camera.aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (!width || !height) return;
+    // Keep high-density iPhones sharp without allocating a 3x buffer for
+    // every layer on tablets. Recalculate safe areas after Safari rotates.
+    const limit = mobile ? Math.sqrt(2300000 / (width * height)) : 2;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2, limit);
+    if (stableBuffer) {
+      if (!bufferSide) {
+        const longest = Math.max(width, height);
+        const budget = Math.min(2300000, Math.max(longest ** 2, width * height * dpr ** 2 * 1.35));
+        bufferSide = Math.floor(Math.sqrt(budget) / dpr);
+        renderer.setPixelRatio(dpr);
+        renderer.setSize(bufferSide, bufferSide, false);
+      }
+    } else if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(width, height, false);
+    }
+    camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    const css = getComputedStyle(document.documentElement);
+    const safe = {};
+    for (const edge of ['left', 'top', 'right', 'bottom']) {
+      safe[edge] = parseFloat(css.getPropertyValue('--safe-' + edge)) || 0;
+    }
+    display.resize(width, height, safe, mobile || width <= 680);
+    dirty = true;
   }
-  resize();
-  window.addEventListener('resize', resize);
 
   const choice = new URLSearchParams(location.search);
   const selectedCar = StuntExCars.find(c => c.id === choice.get('car')) || StuntExCars[0];
@@ -33,16 +60,14 @@
   const assets = await new StuntExAssets().load(track);
   const world = new StuntExWorld(assets, renderer);
   const audio = new StuntsAudio();
-  const cockpitPanel = byId('cockpit');
-  const cockpit = new StuntExCockpit(cockpitPanel);
+  const cockpit = new StuntExCockpit();
   const menu = byId('menu');
   const resumeButton = byId('resume');
   const resetButton = byId('reset-car');
-  if (!practice && !competing) resetButton.querySelector('span').textContent = 'Zurücksetzen (+3 s)';
+  if (!practice && !competing) resetButton.textContent = 'Zurücksetzen (+3 s)';
   const timeDisplay = byId('clock');
   const speedDisplay = byId('speed');
   const gearDisplay = byId('gear');
-  const revDisplay = byId('rpm');
   const gateDisplay = byId('gates');
   const timeLabel = byId('time-label');
   const positions = byId('positions');
@@ -114,7 +139,7 @@
   function updatePositions(race, poses) {
     const order = classification(race, poses);
     const place = order.find(r => r.driver === player).rank;
-    const label = (race.mode === 'replay' ? 'Replay · ' : '') + 'Platz ' + place + ' / ' + order.length;
+    const label = (race.mode === 'replay' ? 'REPLAY · ' : '') + 'Platz ' + place + ' / ' + order.length;
     if (timeLabel.textContent !== label) timeLabel.textContent = label;
     order.forEach(({ driver, rank, finishTime }, i) => {
       const row = rows.get(driver.id);
@@ -126,6 +151,7 @@
         row.classList.toggle('across', !!time);
       }
     });
+    return order.map(row => ({ ...row, model: carNames.get(row.driver.car) }));
   }
   function showStandings(finished) {
     const poses = rivals.map((r, i) => game.mode === 'replay' ? game.rec[game.replay.i].rivals[i] : r.snapshot());
@@ -148,7 +174,9 @@
   }
 
   // Fit the whole course to the map once, then add the current gate and car each frame.
-  const map = byId('map');
+  const map = document.createElement('canvas');
+  map.width = 270;
+  map.height = 144;
   const mapContext = map.getContext('2d');
   const courseMap = document.createElement('canvas');
   courseMap.width = map.width;
@@ -171,11 +199,11 @@
   });
   outline.closePath();
   outline.stroke();
-  function drawMap(race) {
+  function drawMap(race, currentGate) {
     mapContext.clearRect(0, 0, map.width, map.height);
     mapContext.drawImage(courseMap, 0, 0);
-    const gate = track.checkpoints[race.nextCheckpoint];
-    if (!practice && gate && race.mode !== 'replay') {
+    const gate = track.checkpoints[currentGate];
+    if (!practice && gate) {
       mapContext.fillStyle = '#ffcb70';
       mapContext.fillRect(mapX(gate.x) - 4, mapY(gate.z) - 4, 8, 8);
     }
@@ -224,6 +252,7 @@
     mapContext.lineWidth = 2;
     mapContext.stroke();
   }
+  const data = { manual, menu, map, track: track.name, model: selectedCar.name, order: [] };
   const hud = {
     msg: showMessage,
     flash(text) {
@@ -235,12 +264,9 @@
       speedDisplay.textContent = Math.round(race.car.kmh);
       gearDisplay.textContent = race.car.gear === -1 ? 'R' : race.car.gear || 'N';
       const revs = Math.min(1, race.car.rpm / race.carData.spec.maxRpm);
-      revDisplay.style.transform = 'scaleX(' + revs.toFixed(2) + ')';
       if (race.mode !== 'replay') timeDisplay.textContent = formatTime(race.time + race.penalty);
       viewDisplay.textContent = viewNames[race.view];
       const inside = race.view === 'cockpit';
-      cockpitPanel.hidden = !inside;
-      cockpitPanel.parentElement.classList.toggle('cockpit-view', inside);
       race.model.setBraking?.(race.mode === 'replay' ? race.rec[race.replay.i].braking : race.mode === 'countdown' || race.braking);
       // Keep the shifter running in the exterior views and on replay time.
       const animationTime = race.mode === 'replay' ? race.replay.t : race.mode === 'countdown' ? -race.count : race.time;
@@ -259,8 +285,15 @@
           camera.rotateZ(kick * impact.side * .05);
         }
       }
-      if (competing) updatePositions(race, rivals.map((r, i) => r.present(race, camera, i)));
-      drawMap(race);
+      if (competing) data.order = updatePositions(race, rivals.map((r, i) => r.present(race, camera, i)));
+      drawMap(race, currentGate);
+      Object.assign(data, {
+        inside, replay, reset: !resetButton.hidden, practice: practice && byId('practice-label').textContent,
+        view: viewNames[race.view], gates: gateDisplay.textContent, clock: timeDisplay.textContent,
+        kmh: speedDisplay.textContent, gear: gearDisplay.textContent, rpm: Math.round(revs * 22),
+        best: Number.isFinite(best) ? formatTime(best) : '', notice: notice.textContent,
+        flash: byId('flash').hidden ? '' : byId('flash').textContent
+      });
     },
     replay(time) { timeDisplay.textContent = formatTime(time); },
   };
@@ -374,7 +407,6 @@
   byId('car-name').textContent = game.carData.name;
   const gearbox = manual ? (selectedCar.sequential ? 'Sequenziell' : 'Handschaltung') : 'Automatik';
   byId('race-setup').textContent = [track.name, game.carData.name, gearbox].join(' · ');
-  byId('times').hidden = byId('map-legend').hidden = byId('race-help').hidden = practice;
   byId('practice-label').hidden = !practice;
   if (competing) {
     for (const driver of drivers) {
@@ -391,64 +423,59 @@
     byId('best').parentElement.hidden = true;
     positions.hidden = standings.hidden = false;
     for (const driver of [player, ...drivers]) rows.set(driver.id, rowFor(driver, false));
-    byId('map').setAttribute('aria-label', 'Streckenkarte mit allen Wagen und nächstem Kontrollpunkt');
     byId('race-setup').textContent += ' · ' + title;
-    byId('race-help').textContent = 'Durchfahre alle Kontrollpunkte und komm als Erster ins Ziel. Die Raute auf der Karte bist du. Die Punkte haben die Farben deiner Gegner.';
     byId('recover').textContent = 'Zurücksetzen';
     document.title = title + ' · ' + track.name + ' · StuntEx';
   }
   if (practice) {
     if (game.practiceStart) byId('practice-label').textContent = game.practiceStart.name;
     byId('recover').textContent = game.practiceStart ? 'Wiederholen' : 'Zurücksetzen';
-    byId('map').setAttribute('aria-label', 'Streckenkarte mit Fahrzeugposition');
     byId('view').closest('main').setAttribute('aria-label', 'StuntEx Freie Fahrt');
   }
-  byId('shift-help').hidden = byId('shift-controls').hidden = !manual;
-  byId('shift-help').querySelector('dd').textContent = 'A / Z oder + / −';
-  byId('reverse-help').textContent = manual ? 'Schalte im Stand mit Z oder − über den Leerlauf in R. Gib dann Gas, um rückwärts zu fahren.' :
-    'Halte im Stand die Bremse, um rückwärts zu fahren.';
+  const touch = new StuntExTouch(canvas, direction => {
+    if (manual && !menu.open && (game.mode === 'drive' || game.mode === 'countdown')) game.car.shift(direction);
+  }, action => {
+    if (!menu.open) byId(action === 'reset' ? 'reset-car' : action).click();
+  });
+  game.touch = touch;
+  const display = new StuntExHud(renderer, cockpit, touch);
+  resize();
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
+  window.addEventListener('resize', resize);
+  window.visualViewport?.addEventListener('resize', resize);
+  byId('shift-help').hidden = !manual;
+  byId('reverse-help').textContent = manual ? 'Im Stand über N in R' : 'Bremse halten';
+  if (mobile) {
+    const shortcuts = ['Pedal rechts halten', 'Tippen oder ziehen', 'Plus / Minus', 'Über den Pedalen', 'Kamerasymbol', 'Über Pause', 'Pausensymbol'];
+    [...byId('help-list').children].slice(0, shortcuts.length).forEach((el, i) => {
+      el.lastElementChild.textContent = shortcuts[i];
+    });
+  }
   notice.classList.remove('busy');
   if (wantsCustom && !custom) flash('Die eigene Strecke ist in diesem Browser nicht verfügbar. Du fährst auf Kupfergrat.');
   else if (game.practiceStart) {
     flash(game.practiceStart.name + ' · Geradeaus Gas geben · ' +
       (matchMedia('(any-pointer: coarse)').matches ? 'Pause → Wiederholen' : 'R zum Wiederholen'));
-  } else if (!matchMedia('(any-pointer: coarse)').matches && innerWidth > 680) {
+  } else if (!mobile && innerWidth > 680) {
     flash(manual ? '↑ Gas · ← → Lenken · A / Z oder + / − Schalten' : '↑ Gas · ↓ Bremse · ← → Lenken');
   }
 
-  // Keep simultaneous steering and throttle independent, including cancelled touches.
-  const touches = new Map();
-  const drivingButtons = [...document.querySelectorAll('[data-key]')];
-  for (const button of document.querySelectorAll('[data-shift]')) {
-    button.addEventListener('click', () => {
-      if (!menu.open && game.mode !== 'replay') game.car.shift(Number(button.dataset.shift));
-    });
-  }
-  for (const button of drivingButtons) {
-    const key = button.dataset.key;
-    button.addEventListener('pointerdown', event => {
-      if (menu.open || touches.has(key)) return;
-      event.preventDefault();
-      button.setPointerCapture(event.pointerId);
-      touches.set(key, event.pointerId);
-      game.keys.add(key);
-      button.classList.add('held');
-    });
-    const release = event => {
-      if (touches.get(key) !== event.pointerId) return;
-      touches.delete(key);
-      game.keys.delete(key);
-      button.classList.remove('held');
-    };
-    button.addEventListener('pointerup', release);
-    button.addEventListener('lostpointercapture', release);
-    button.addEventListener('pointercancel', release);
-  }
   function clearInput() {
-    touches.clear();
+    touch.clear();
     game.keys.clear();
-    drivingButtons.forEach(button => button.classList.remove('held'));
   }
+  function help(show) {
+    byId('help').setAttribute('aria-expanded', String(show));
+    byId('help').textContent = show ? 'Zurück' : 'Steuerung';
+    byId('help-list').hidden = !show;
+    for (const id of ['resume', 'restart', 'sound', 'garage']) byId(id).hidden = show;
+    byId('recover').hidden = show || game.mode !== 'drive';
+    dirty = true;
+  }
+  byId('help').addEventListener('click', () => help(byId('help-list').hidden));
+  document.addEventListener('focusin', () => { dirty = true; });
+  document.addEventListener('focusout', () => { dirty = true; });
   function openMenu() {
     if (menu.open) return;
     clearInput();
@@ -457,12 +484,13 @@
     if (competing) showStandings(finished);
     resumeButton.textContent = finished ? 'Wiederholung' : game.mode === 'replay' ? 'Weiter ansehen' : 'Weiterfahren';
     byId('result').hidden = competing || !finished;
-    byId('recover').hidden = game.mode !== 'drive';
+    help(false);
     audio.ctx?.suspend().catch(() => {});
     menu.showModal();
   }
   function closeMenu() {
     menu.close();
+    dirty = true;
     if (!audio.muted) audio.ctx?.resume().catch(() => {});
     renderer.domElement.focus({ preventScroll: true });
   }
@@ -488,6 +516,7 @@
   });
   byId('sound').addEventListener('click', event => {
     audio.setMuted(!audio.muted);
+    dirty = true;
     event.currentTarget.textContent = audio.muted ? 'Ton aus' : 'Ton an';
     event.currentTarget.setAttribute('aria-pressed', String(!audio.muted));
     audio.ctx?.suspend().catch(() => {});
@@ -501,7 +530,8 @@
   });
   menu.addEventListener('cancel', event => {
     event.preventDefault();
-    if (game.mode !== 'finished') closeMenu();
+    if (!byId('help-list').hidden) help(false);
+    else if (game.mode !== 'finished') closeMenu();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) openMenu(); });
   window.addEventListener('blur', clearInput);
@@ -509,6 +539,10 @@
   renderer.domElement.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     cancelAnimationFrame(frame);
+    observer.disconnect();
+    window.removeEventListener('resize', resize);
+    window.visualViewport?.removeEventListener('resize', resize);
+    display.destroy();
     if (menu.open) menu.close();
     audio.ctx?.suspend().catch(() => {});
     byId('pause').disabled = true;
@@ -520,13 +554,22 @@
   function render(now) {
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
-    if (!menu.open) {
-      game.update(dt);
-      game.present(camera, dt);
+    if (!menu.open || dirty) {
+      dirty = false;
+      if (!menu.open) game.update(dt);
+      game.present(camera, menu.open ? 0 : dt);
       world.followCamera(camera);
-      audio.update(game.car);
+      if (!menu.open) audio.update(game.car);
+      const mirror = display.prepare(data);
       renderer.render(world.scene, camera);
-      if (game.view === 'cockpit' && competing) cockpit.drawMirror?.(renderer, world.scene, camera, now);
+      if (mirror) {
+        const sx = bufferSide ? bufferSide / display.width : 1;
+        const sy = bufferSide ? bufferSide / display.height : 1;
+        cockpit.drawMirror(renderer, world.scene, camera, now, {
+          x: mirror.x * sx, y: mirror.y * sy, w: mirror.w * sx, h: mirror.h * sy
+        });
+      }
+      display.draw(data);
     }
     frame = requestAnimationFrame(render);
   }

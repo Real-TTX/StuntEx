@@ -80,19 +80,30 @@
     scene.add(stage);
     let current, frame, drag;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const mobile = matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    const stableBuffer = mobile && /AppleWebKit/.test(navigator.userAgent) && !/Chrom(e|ium)\/|Android/.test(navigator.userAgent);
+    if (stableBuffer) {
+      // Mobile WebKit can lose the composited WebGL layer on rotation.
+      // Budget a square buffer for both orientations and refit only the camera.
+      const side = Math.floor(Math.min(Math.sqrt(2300000), Math.max(innerWidth, innerHeight) * Math.min(1.25, devicePixelRatio)));
+      renderer.setSize(side, side, false);
+    }
     function draw() { renderer.render(scene, camera); }
     function fit() {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return;
-      renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-      renderer.setSize(w, h, false);
+      if (!stableBuffer) {
+        renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+        renderer.setSize(w, h, false);
+      }
       camera.aspect = w / h;
       const long = ['formula', 'prototype', 'muscle'].includes(current);
-      const span = Math.max(h < 365 ? 4.65 : 4.25, (long ? 6.05 : 5.44) / camera.aspect);
+      const short = h < 240;
+      const span = Math.max(short ? 5.3 : h < 365 ? 4.65 : 4.25, (long ? 6.05 : 5.44) / camera.aspect);
       camera.fov = 360 / Math.PI * Math.atan(span / (2 * camera.position.length()));
       camera.updateProjectionMatrix();
       camera.projectionMatrix.elements[8] = -.045;
-      camera.projectionMatrix.elements[9] = camera.aspect < 1 ? .23 : .12;
+      camera.projectionMatrix.elements[9] = short ? .02 : camera.aspect < 1 ? .23 : .12;
       draw();
     }
     let displayed;
@@ -107,14 +118,17 @@
     function preview(id, driver) {
       const key = driver ? driver.id + ':' + id : id;
       if (thumbnails.has(key)) return thumbnails.get(key);
-      // Draw the full set in one pass so we resize the WebGL canvas only
-      // twice, even on a high-DPI screen. The chooser reuses these canvases.
+      // Changing the drawing buffer for thumbnails can leave WebKit with
+      // a blank showroom. Render into a smaller viewport on the same canvas.
       const angle = stage.rotation.y;
       stage.rotation.y = .14;
-      renderer.setPixelRatio(1);
-      renderer.setSize(528, 220, false);
+      const viewport = renderer.getViewport(new T.Vector4());
+      const ratio = renderer.getPixelRatio();
+      const scale = Math.min(1, canvas.width / 528, canvas.height / 220);
+      const w = Math.floor(528 * scale), h = Math.floor(220 * scale);
+      renderer.setViewport(0, 0, w / ratio, h / ratio);
       if (driver) {
-        thumbnails.set(key, thumbnailFor(id, driver));
+        thumbnails.set(key, thumbnailFor(id, driver, w, h));
         // Keep only the bitmap for a driver's paint scheme. The scene and
         // reflection map are shared, the numbered geometry is not.
         const resources = new Set();
@@ -124,17 +138,18 @@
         });
         for (const resource of resources) resource.dispose();
       } else {
-        for (const entry of root.StuntExCars) thumbnails.set(entry.id, thumbnailFor(entry.id));
+        for (const entry of root.StuntExCars) thumbnails.set(entry.id, thumbnailFor(entry.id, null, w, h));
       }
       stage.rotation.y = angle;
       mount(current);
-      fit();
+      renderer.setViewport(viewport);
+      draw();
       return thumbnails.get(key);
     }
-    function thumbnailFor(id, driver) {
+    function thumbnailFor(id, driver, w, h) {
       const thumbnail = document.createElement('canvas');
-      thumbnail.width = canvas.width;
-      thumbnail.height = canvas.height;
+      thumbnail.width = 528;
+      thumbnail.height = 220;
       const thumbnailCamera = camera.clone();
       thumbnailCamera.aspect = thumbnail.width / thumbnail.height;
       thumbnailCamera.fov = ['formula', 'muscle', 'prototype'].includes(id) ? 16.8 : 15;
@@ -142,7 +157,8 @@
       thumbnailCamera.projectionMatrix.elements[8] = -.068;
       mount(id, driver);
       renderer.render(scene, thumbnailCamera);
-      thumbnail.getContext('2d').drawImage(canvas, 0, 0);
+      // The WebGL viewport starts at bottom left, the 2D copy at top left.
+      thumbnail.getContext('2d').drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, thumbnail.width, thumbnail.height);
       return thumbnail;
     }
     function display(id) {
@@ -173,7 +189,10 @@
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(draw);
     });
-    canvas.addEventListener('lostpointercapture', () => { drag = null; });
+    const release = e => { if (drag?.id === e.pointerId) drag = null; };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+    canvas.addEventListener('lostpointercapture', release);
     canvas.addEventListener('webglcontextrestored', fit);
     new ResizeObserver(fit).observe(canvas);
     fit();
