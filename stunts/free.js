@@ -61,6 +61,7 @@
   const world = new StuntExWorld(assets, renderer);
   const audio = new StuntsAudio();
   const cockpit = new StuntExCockpit();
+  const cabin = new StuntExCabin(cockpit);
   const menu = byId('menu');
   const resumeButton = byId('resume');
   const resetButton = byId('reset-car');
@@ -542,6 +543,7 @@
     observer.disconnect();
     window.removeEventListener('resize', resize);
     window.visualViewport?.removeEventListener('resize', resize);
+    cabin.destroy();
     display.destroy();
     if (menu.open) menu.close();
     audio.ctx?.suspend().catch(() => {});
@@ -562,6 +564,7 @@
       if (!menu.open) audio.update(game.car);
       const mirror = display.prepare(data);
       renderer.render(world.scene, camera);
+      if (data.inside) cabin.render(renderer, world, camera, now, display);
       if (mirror) {
         const sx = bufferSide ? bufferSide / display.width : 1;
         const sy = bufferSide ? bufferSide / display.height : 1;

@@ -1,8 +1,6 @@
 'use strict';
 
-// Screen-space instruments for the WebGL HUD. All artwork is original canvas
-// geometry. Fixed panels, steering wheels and gear plates are rasterised once
-// at display resolution. Only live instruments and transforms change in motion.
+// Shared telemetry for the 3D cockpit and the animated exterior shift overlay.
 (function (root) {
   const tau = Math.PI * 2;
   const dark = '#090c10', white = '#edf2ee';
@@ -91,7 +89,7 @@
 
   // A physical needle always points at the tick of the corresponding scale.
   const angle = f => (clamp(f) - .5) * 4.65;
-  function gauge(c, scale, x, y, r, unit, step, count, light, tint, limit = Infinity) {
+  function gauge(c, x, y, r, unit, step, count, light, tint, limit = Infinity) {
     const marks = light ? '#19212b' : '#f5f5e5';
     circle(c, x, y, r + 4, '#040507', '#585756', 1);
     circle(c, x, y, r, chrome(c, y - r, 2 * r));
@@ -108,31 +106,6 @@
     text(c, unit, x, y + r * .31, r * .13, light ? marks : tint);
     polygon(c, [x - r * .73, y - r * .4, x - r * .33, y - r * .78, x + r * .69, y - r * .41,
       x + r * .78, y - r * .28, x - r * .66, y + r * .02], '#ffffff09');
-    scale.push({ x, y, r, unit, max: step * count });
-  }
-  function needle(c, { x, y, r }, value) {
-    c.save(); c.translate(x, y); c.rotate(angle(value));
-    polygon(c, [-2, 15, -1.2, 11 - r, 1.2, 11 - r, 3, 15], '#ff4725', '#951e0a');
-    line(c, -1, 0, -1, 15 - r, '#ffb577', 1.3);
-    circle(c, 0, 0, r * .116, '#181b21', '#989994', 1.8);
-    c.restore();
-  }
-
-  // Art for the switch banks, intake vanes and satin/wood fascia.
-  function vent(c, x, y, round, accent) {
-    c.save(); c.translate(x, y);
-    if (round) {
-      circle(c, 0, 0, 52, chrome(c, -52, 104), '#101212', 3);
-      circle(c, 0, 0, 45, dark, accent, 1.5);
-    } else box(c, -74, -41, 148, 82, 6, '#050709', '#596268', 2);
-    const outer = round ? 4 : 3;
-    for (let i = -outer; i <= outer; i++) {
-      const span = round ? Math.sqrt(41 ** 2 - (i * 9.5) ** 2) : 69;
-      box(c, -span, i * 9.5 - 2, span * 2, 5, 1, metal(c, i * 9.5 - 2, 5));
-    }
-    box(c, -12, -6, 24, 11, 3, chrome(c, -6, 11), dark);
-    line(c, -9, -1, 9, -1, dark, 2);
-    c.restore();
   }
 
   function buttons(c, x, y, model) {
@@ -152,88 +125,6 @@
         for (let k = 0; k < 3; ++k) line(c, xx - 12, y + 51 + k * 4, xx + 12, y + 51 + k * 4, '#11171b', 2);
       }
     });
-  }
-
-  function fascia(c, w, x, car) {
-    const { model, accent, name } = car, lamp = inks[model];
-    const lido = model === 'roadster', muscle = model === 'muscle';
-    const turbo = model === 'turbo', rally = model === 'rally', classic = lido || muscle;
-    const body = lido ? ['#ca9564', '#69452d', '#422a20'] :
-      rally ? ['#536575', '#2a3542', '#121820'] : ['#5b6065', '#282c32', '#111419'];
-    const curve = turbo ? 0 : 20;
-    c.beginPath(); c.moveTo(-2, 44);
-    c.quadraticCurveTo(w * .25, 44 + curve, w * .5, 44 + curve);
-    c.quadraticCurveTo(w * .75, 44 + curve, w + 2, 44);
-    c.lineTo(w + 2, 260); c.lineTo(-2, 260); c.closePath();
-    paint(c, shade(c, 43, 35, '#6d7579', '#252a2f', '#0c1115'), '#090a0d', 3);
-    box(c, 0, 80, w, 185, 0, shade(c, 80, 175, ...body));
-    grain(c, 0, 80, w, 185);
-    line(c, 0, 84, w, 84, '#dadfdf60', 1.5);
-    if (rally) {
-      box(c, 0, 111, w, 126, 0, shade(c, 111, 130, '#333e46', '#59666d', '#212932'), dark, 3);
-      for (let i = 30; i < w; i += 128) for (const y of [122, 224]) screw(c, i, y, 5);
-      for (const side of [-1, 1]) {
-        const a = side < 0 ? 0 : w;
-        line(c, a, 39, a - side * 111, 282, '#132438', 46);
-        line(c, a, 39, a - side * 111, 282, '#1972cd', 40);
-        line(c, a - 5, 39, a - side * 111 - 5, 282, '#89cafa', 5);
-      }
-    } else {
-      const y = classic ? 130 : 133;
-      const trim = lido ? chrome(c, y, 102) : muscle ?
-        shade(c, y, 102, '#3a1911', '#834428', '#51200f') : metal(c, y, 102);
-      box(c, 0, y, w, 102, 0, trim, dark, 6);
-      if (muscle) grain(c, 0, y, w, 102, true);
-      if (lido) for (let i = 0; i < 102; i += 2) line(c, 0, y + i, w, y + i, '#ffffff21');
-      if (!classic && model !== 'sprint') weave(c, 0, y, w, 102);
-      line(c, 0, y + 1, w, y + 1, classic ? '#e0ded1' : accent, 3);
-      line(c, 0, y + 101, w, y + 101, '#ffffff64', 1.5);
-      if (turbo) {
-        for (let i = 0; i < 7; ++i) line(c, 0, 88 + i * 6, w, 88 + i * 6, '#0a0c12', 3);
-        for (let i = 0; i < 4; ++i) line(c, 0, 217 + i * 4, w, 217 + i * 4, '#a676e6', 1.5);
-      } else {
-        c.setLineDash([6, 4]);
-        for (const yy of [114, 118]) line(c, 0, yy, w, yy, lido ? '#e9bf88' : '#9a989160', 1.4);
-        c.setLineDash([]);
-      }
-    }
-    const round = classic || model === 'sprint';
-    if (x > 405) vent(c, x - 348, 171, round, accent);
-    if (x > (rally ? 732 : 633)) lighting(c, x - 612, 145, car);
-    const space = w - x;
-    car.tripX = null;
-    if (space > 718 && (turbo || rally)) {
-      car.tripX = x + 478;
-      c.save(); c.translate(car.tripX, 118); trip(c, car, false); c.restore();
-    } else if (space > 718 && (muscle || model === 'sprint')) {
-      radio(c, x + 481, 137, muscle);
-    } else if (space > 691) buttons(c, x + 483, 145, model);
-    if (space > (rally ? 1010 : 943)) vent(c, w - (rally ? 211 : 136), 171, round, accent);
-    if (space > (rally ? 1300 : 1165)) speaker(c, x + (space + 490) * .5, 179, car);
-  }
-
-  function lighting(c, x, y, car) {
-    c.save(); c.translate(x, y);
-    const vintage = car.model === 'muscle' || car.model === 'roadster';
-    box(c, 0, 0, 180, 77, 9, vintage ? chrome(c, 0, 77) : '#191e24', '#101319', 3);
-    if (vintage) {
-      for (let i = 0; i < 3; ++i) {
-        const xx = i * 57 + 33;
-        circle(c, xx, 39, 25, dark, chrome(c, 14, 50), 3);
-        circle(c, xx, 39, 17, chrome(c, 22, 34), '#313237');
-        circle(c, xx, 39, 10, '#14191b');
-        line(c, xx, 39, xx - 7 + i * 6, 27, white, 2);
-      }
-    } else {
-      dial(c, 41, 38, car.accent, 3);
-      for (const [i, symbol] of ['▲', 'L', 'R'].entries()) {
-        const xx = 89 + i * 33;
-        box(c, xx - 15, 14, 30, 48, 4, metal(c, 14, 48), '#06080a', 2);
-        text(c, symbol, xx, 33, i ? 14 : 19, i ? white : '#f64a3f');
-        line(c, xx - 7, 51, xx + 7, 51, '#a4a8aa80', 2);
-      }
-    }
-    c.restore();
   }
 
   function radio(c, x, y, vintage) {
@@ -284,88 +175,6 @@
     }
   }
 
-  function speaker(c, x, y, car) {
-    c.save(); c.translate(x, y);
-    box(c, -93, -34, 186, 68, 13, '#15181b', '#6f757a', 2);
-    for (let i = -7; i <= 7; ++i) {
-      line(c, -79, i * 3.6, 79, i * 3.6, '#474c4e', 1.5);
-    }
-    box(c, -71, -15, 142, 30, 5, '#131619', '#595e5e', 1);
-    text(c, car.name, 0, 1, 16, car.accent, 'italic bold');
-    c.restore();
-  }
-
-  // Each cluster is laid out around the driver's eye line. The scale list
-  // is built at the same time as the tick marks and reused on every frame.
-  function binnacle(c, car) {
-    const { model, accent, name, limit } = car, lamp = inks[model];
-    const lido = model === 'roadster', muscle = model === 'muscle';
-    const sprint = model === 'sprint', turbo = model === 'turbo', rally = model === 'rally';
-    const top = turbo ? 41 : 49;
-    c.beginPath(); c.moveTo(-288, 262);
-    if (rally) {
-      c.lineTo(-257, 74); c.lineTo(-223, top); c.lineTo(213, top); c.lineTo(254, 74);
-    } else if (turbo || sprint) {
-      c.lineTo(-228, top + 8); c.lineTo(218, top + 8);
-    } else {
-      c.bezierCurveTo(-262, 73, -236, 41, -155, 40);
-      c.quadraticCurveTo(0, lido ? 88 : 7, 155, 40);
-      c.bezierCurveTo(236, 41, 262, 73, 288, 262);
-    }
-    c.lineTo(288, 262); c.closePath();
-    paint(c, shade(c, 21, 86, lido ? '#ac764b' : '#687177', '#24272b', '#080a0e'), dark, 4);
-    if (rally) {
-      box(c, -232, 65, 464, 172, 12, '#202732', '#606973', 2);
-      [80, 207].forEach(y => [-208, 208].forEach(x => screw(c, x, y)));
-      gauge(c, car.scales, 0, 136, 72, 'RPM × 1000', 1, 8, true, lamp, limit / 8000);
-      box(c, -180, 104, 100, 91, 5, dark, '#7b838c', 2);
-      box(c, -173, 112, 86, 56, 2, '#c6e7c7');
-      text(c, 'KM/H', -130, 180, 12, lamp);
-      box(c, 83, 106, 82, 90, 8, '#090f18', '#425673', 3);
-      text(c, car.manual ? 'MANUAL' : 'AUTO', 124, 178, 12, lamp);
-      return;
-    }
-    if (turbo || sprint) {
-      polygon(c, [-217, 203, -184, 70, 184, 70, 217, 203],
-        shade(c, 70, 133, '#04090e', turbo ? '#1d1628' : '#142a2a'), '#454c56', 3);
-      text(c, name, 0, 87, 14, accent, 'italic bold');
-      if (sprint) {
-        gauge(c, car.scales, -108, 142, 66, 'RPM × 1000', 1, 8, false, lamp, limit / 8000);
-        box(c, -30, 106, 187, 77, 5, '#081919', '#387264', 1.5);
-        line(c, 90, 110, 90, 178, '#5c9993');
-        text(c, 'KM/H', 30, 169, 11, lamp);
-        text(c, car.manual ? 'MAN' : 'AUTO', 120, 169, 10.5, lamp);
-      } else {
-        for (let i = 0; i <= 8; ++i) text(c, i, -144 + 36 * i, 153, 10, i < 7 ? lamp : '#ff7766');
-        text(c, 'KM/H', -102, 127, 12, lamp);
-        text(c, car.manual ? 'MANUAL' : 'AUTO', 117, 127, 12, accent);
-        text(c, '×1000', 178, 153, 9.5, accent);
-      }
-      return;
-    }
-
-    if (muscle) {
-      box(c, -256, 68, 512, 154, 76, '#211914', chrome(c, 68, 154), 5);
-      gauge(c, car.scales, -114, 141, 72, 'RPM × 1000', 1, 7, false, lamp, limit / 7000);
-      gauge(c, car.scales, 114, 141, 72, 'KM/H', 30, 8, false, lamp);
-    } else {
-      if (lido) {
-        box(c, -224, 105, 448, 120, 35, chrome(c, 105, 120), '#282722', 4);
-        for (const x of [-192, 192]) screw(c, x, 159);
-      } else {
-        polygon(c, [-212, 214, -178, 68, 178, 68, 212, 214],
-          shade(c, 65, 153, '#343943', '#121518'), '#595c5e', 2);
-      }
-      gauge(c, car.scales, -114, 142, lido ? 68 : 60, 'KM/H', 30, 8, lido, lamp);
-      gauge(c, car.scales, 114, 142, lido ? 68 : 60, 'RPM × 1000', 1, 8, lido, lamp, limit / 8000);
-    }
-    box(c, -45, 70, 90, 139, lido ? 27 : 6, '#05080c', lido ? '#a4a59e' : '#4e4e53', 2);
-    text(c, 'KM/H', 0, 123, 10, '#c4c6bf');
-    line(c, -32, 132, 32, 132, '#5c6065');
-    text(c, car.manual ? 'M' : 'A', -24, 155, 14, lamp);
-    line(c, -15, 182, 15, 182, '#414950', 2);
-  }
-
   function lampStrip(c, x, y, width, n, fraction, height = 8) {
     const gap = width / n;
     for (let i = 0; i < n; ++i) {
@@ -373,148 +182,63 @@
       box(c, x + gap * i, y, gap - 3, height, 2, i < n * fraction ? color : color + '29');
     }
   }
-  function liveInstruments(c, car) {
-    const { model, speed, rpm, limit, label, pulse } = car, lamp = inks[model];
-    for (const dial of car.scales) {
-      const value = dial.unit === 'KM/H' ? speed : rpm / 1000;
-      needle(c, dial, value / dial.max);
+  // Only the printed surfaces of the 3D dials, displays and trim are
+  // textures. The needles, rims, bezels and switches have their own depth.
+  function face(kind, c, car) {
+    const { model, speed, rpm, limit, label, manual, pulse } = car;
+    const lamp = inks[model], digital = model === 'turbo', sport = model === 'rally';
+    const light = model === 'roadster' || sport;
+    switch (kind) {
+      case 'speed':
+      case 'rpm': {
+        const rev = kind === 'rpm', n = rev ? Math.ceil(limit / 1000) : 8;
+        gauge(c, 128, 128, 127, rev ? '×1000' : 'KM/H', rev ? 1 : 40,
+          n, light, lamp, rev ? limit * .88 / (n * 1000) : Infinity);
+        return;
+      }
+      case 'trip':
+        trip(c, car, false); trip(c, car, true); return;
+      case 'radio': radio(c, 0, 0, model === 'muscle'); return;
+      case 'buttons': buttons(c, 0, 0, model); return;
+      case 'wood':
+        box(c, 0, 0, 1024, 112, 0, shade(c, 0, 112, '#572418', '#a35424', '#442214'));
+        grain(c, 0, 0, 1024, 112, true); return;
+      case 'trim': {
+        const leather = model === 'roadster';
+        box(c, 0, 0, 1024, 112, 0, leather ? shade(c, 0, 112, '#8e4d27', '#bd794a', '#7b3e1a') :
+          shade(c, 0, 112, '#191c22', '#373b40', '#15181b'));
+        if (leather) grain(c, 0, 0, 1024, 112);
+        else weave(c, 0, 0, 1024, 112);
+        c.setLineDash([6, 3]);
+        for (const y of [9, 14]) line(c, 0, y, 1024, y, leather ? '#ffe4b2' : '#9fa9b6');
+        return;
+      }
+      case 'badge':
+        box(c, 0, 0, 300, 58, 0, shade(c, 0, 58, '#303338', '#15161b'));
+        text(c, car.name, 150, 30, 30, lamp, 'italic bold'); return;
     }
+    // A compact readout sits between the dials. The Vela's long VFD has
+    // an illuminated rising bar tachometer in place of the two round pods.
     const rev = rpm / limit;
-    const digit = pulse > .28 ? white : lamp;
-    if (model === 'turbo') {
-      text(c, speed, -39, 120, 53, lamp, 'bold italic');
-      text(c, label, 53, 120, 46, pulse > .28 ? white : car.accent);
-      for (let i = 0; i < 40; ++i) {
-        const h = 9 + Math.round(i * .65);
-        const hue = i >= 36 ? '#ff5e7d' : i > 24 ? '#bb80ff' : lamp;
-        box(c, -145 + i * 7.3, 197 - h, 5, h, 0, i < rpm / 200 ? hue : hue + '30');
+    const screen = sport ? '#dcebc2' : digital ? '#09152a' : '#080f14';
+    const ink = sport ? '#142410' : lamp;
+    box(c, 0, 0, 320, 176, 0, screen);
+    if (digital) {
+      for (let i = 0; i < 32; ++i) {
+        const height = 8 + Math.round(1.05 * i);
+        const hue = i >= 28 ? '#ff5273' : i > 18 ? '#bc80ff' : lamp;
+        box(c, 9 + i * 9.5, 48 - height, 7, height, 0, i < rev * 32 ? hue : hue + '35');
       }
-    } else if (model === 'rally') {
-      text(c, speed, -130, 143, 41, '#11201c');
-      text(c, label, 124, 142, 55, digit);
-      lampStrip(c, 88, 93, 62, 7, (rev - .45) * 2);
-    } else if (model === 'sprint') {
-      text(c, speed, 30, 136, 49, lamp);
-      text(c, label, 120, 136, 45, digit);
-      lampStrip(c, -28, 194, 193, 13, rev, 6);
-    } else {
-      text(c, speed, 0, 96, 42, lamp);
-      text(c, label, 7, 158, 43, digit);
-      lampStrip(c, -36, 61, 75, 8, (rev - .45) * 2, 5);
-    }
+    } else lampStrip(c, 12, 8, 297, 12, (rev - .25) * 1.4, 14);
+    const y = digital ? 104 : 84;
+    text(c, speed, 108, y, 104, ink, digital ? 'bold italic' : 'bold');
+    text(c, 'KM/H', 108, 151, 22, ink);
+    line(c, 216, digital ? 64 : 34, 216, 157, ink, 2);
+    text(c, label, 265, y, 93, pulse > .28 ? '#ff583e' : digital ? car.accent : ink);
+    text(c, manual ? 'M' : 'A', 265, 151, 22, ink);
   }
-
-  // Vela's faceted rim leaves a wide, flat viewing window around the VFD.
-  function turboRim(c, accent) {
-    const points = [-233, 78, -220, -124, -119, -216, 119, -216, 220, -124, 233, 78,
-      145, 176, -145, 176];
-    c.save(); c.lineJoin = 'round';
-    polygon(c, points, null, '#04060b', 41);
-    polygon(c, points, null, gradient(c, -220, -165, 232, -97, '#626970', '#141b20', '#3b3f45', '#10121b', '#4b515a'), 36);
-    polygon(c, points, null, '#0f1218', 23);
-    polygon(c, points, null, '#282836', 19);
-    for (const sign of [-1, 1]) {
-      c.save(); c.scale(sign, 1);
-      polygon(c, [143, -211, 224, -137, 200, -111, 121, -188], metal(c, -208, 98), dark, 2);
-      line(c, 136, -197, 211, -127, accent, 4);
-      line(c, 154, -189, 210, -139, '#ffffff87', 1.7);
-      box(c, 75, -233, 11, 34, 3, chrome(c, -233, 34));
-      line(c, 223, -99, 229, -25, '#ffffff77', 2);
-      c.restore();
-    }
-    box(c, -55, -227, 110, 22, 4, '#070a0f', '#75777e', 1.7);
-    for (let i = -4; i <= 4; ++i) box(c, i * 11 - 4, -219, 8, 6, 1, i ? accent : white);
-    c.restore();
-  }
-
-  // Sewn rim with an alignment stripe, cast spokes and a machined centre.
-  function rim(c, car) {
-    const { model, accent } = car;
-    const wood = model === 'roadster';
-    const rally = model === 'rally', v8 = model === 'muscle';
-    const flat = model === 'sprint' || model === 'turbo';
-    const radius = 240, thickness = wood || v8 ? 24 : rally ? 37 : 34;
-    c.save();
-
-    for (const sign of [-1, 1]) {
-      c.save(); c.scale(sign, 1);
-      const inner = rally || wood ? 8 : 13;
-      polygon(c, [24, -inner, 111, -3, 228, -23, 241, 27, 134, 38, 22, 38],
-        flat ? metal(c, -24, 63) : chrome(c, -24, 62), dark, 3);
-      if (flat) {
-        polygon(c, [139, 4, 216, -10, 211, 14, 135, 23], '#0d1419', '#697177', 1.4);
-        line(c, 152, 13, 201, 4, accent, 3);
-      } else if (v8) {
-        line(c, 64, 16, 215, 3, '#15171b', 9);
-        line(c, 64, 16, 215, 3, accent, 3);
-      } else for (let i = 0; i < 3; i++) {
-        circle(c, 122 + i * 30, 17 - i * 4, 9 - i, dark, '#747e85', 1.6);
-      }
-      c.restore();
-    }
-    if (model === 'turbo') turboRim(c, accent);
-    else roundRim(c, car, wood, v8, rally, radius, thickness);
-    if (flat) {
-      if (model === 'turbo') {
-        polygon(c, [-125, 9, -70, -47, 70, -47, 125, 9, 72, 60, -72, 60],
-          metal(c, -47, 107), dark, 4);
-        line(c, -58, -37, 58, -37, accent, 3);
-        text(c, 'VELA', 0, -13, 24, white, 'bold italic');
-      } else {
-        box(c, -98, -37, 196, 87, 16, metal(c, -37, 87), '#040608', 4);
-        box(c, -85, -27, 170, 52, 10, dark, '#515659');
-        text(c, 'RS', 0, -7, 24, accent, 'bold italic');
-      }
-    } else {
-      circle(c, 0, 0, 67, dark, '#25292d', 4);
-      circle(c, 0, 0, 58, chrome(c, -58, 116), dark, 2);
-      for (let i = 0; i < 8; ++i) screw(c, Math.sin(i * tau / 8) * 48, Math.cos(i * tau / 8) * 48, 4);
-      circle(c, 0, 0, 38, shade(c, -38, 64, '#4d5663', '#06080d'), '#191c20', 3);
-      text(c, ({ rally: 'N', roadster: 'S', muscle: 'V8', apex: 'GT' })[model], 0, -8, 24, accent, 'bold italic');
-    }
-    c.restore();
-  }
-
-  function roundRim(c, car, wood, v8, rally, radius, thickness) {
-    const accent = car.accent;
-    circle(c, 0, 0, radius, null, '#0b0c0d', thickness + 5);
-    const mat = wood ? ['#ffcc7b', '#9c4b21', '#521c0d', '#a65319'] :
-      ['#606166', '#21242a', '#0b0c10', '#474c50'];
-    circle(c, 0, 0, radius, null, gradient(c, -180, -235, 190, 210, ...mat), thickness);
-    // Alternating lit and shaded arcs suggest a rounded grip in skylight.
-    const r = radius - thickness / 2;
-    for (let i = 1; i < thickness; ++i) {
-      const t = i / thickness;
-      const shine = Math.exp(-(((t - .76) * 8) ** 2));
-      const shadow = clamp((.53 - t) * 1.65) + Math.max(0, (t - .84) * 2.6);
-      if (shine > .01) circle(c, 0, 0, r + i, null, 'rgba(255,251,237,' + (shine * .19) + ')', 1.5);
-      if (shadow) circle(c, 0, 0, r + i, null, 'rgba(0,0,0,' + shadow + ')', 1.5);
-    }
-    circle(c, 0, 0, r + 2, null, '#ffffff29', 1.5);
-    if (wood) {
-      for (let i = -7; i <= 8; i += 3) circle(c, 0, 0, radius + i, null, '#5a230e75', 1.5);
-      for (let i = 0; i < 24; ++i) screw(c, radius * Math.sin(i * tau / 24), radius * Math.cos(i * tau / 24), 3);
-    } else {
-      c.setLineDash([6, 5]);
-      circle(c, 0, 0, radius - thickness / 2 + 5, null, accent + 'bc', 1.9);
-      c.setLineDash([]);
-      for (let i = 0; i < 2; i++) {
-        c.beginPath(); c.arc(0, 0, 243 + i * 3, 3.65, 5.79);
-        paint(c, null, '#ffffff13', 1.5);
-      }
-    }
-    if (!(v8 || wood)) {
-      box(c, -11, -radius - thickness / 2, 22, thickness + 1, 3, rally ? '#ffd74a' : accent);
-      line(c, -7, -radius - 11, 7, -radius - 11, '#ffffff75', 2);
-    }
-    if (v8 || wood) for (const side of [-1, 1]) {
-      c.save(); c.rotate(side * (wood ? .65 : .46));
-      for (let k = -1; k <= 1; k += 2) {
-        box(c, k * 6 - 3, -radius - 14, 6, 28, 2, chrome(c, -radius - 14, 28), '#30281d', 1);
-      }
-      c.restore();
-    }
-  }
+  root.StuntExInstrumentFace = face;
+  root.StuntExDialAngle = angle;
 
   // Conventional selector geometry. N is the middle of the cross channel.
   function gates(count) {
@@ -695,11 +419,6 @@
       shade(c, 65, 115, '#44454b', '#151921', '#06070b'), dark, 4);
     for (const side of [-1, 1]) {
       line(c, side * 276, 179, side * w * .5, 234, '#c82d26', 5);
-      if (w >= 910) vent(c, side * 392, 156, false, '#c1434b');
-      if (w >= 1450) {
-        if (side > 0) buttons(c, 496, 130, 'rally');
-        else lighting(c, -678, 130, { model: 'prototype', accent: '#ff4a42' });
-      }
     }
     polygon(c, [-337, 203, -255, 32, -142, 17, 142, 17, 255, 32, 337, 203],
       metal(c, 17, 111), '#0c1016', 5);
@@ -728,13 +447,6 @@
     c.scale(canvas.width / w, canvas.height / h);
     draw(c);
     return canvas;
-  }
-
-  function viewport(c, rect, w, h) {
-    c.save();
-    c.translate(rect.x, rect.y);
-    c.scale(rect.w / w, rect.h / h);
-    c.beginPath(); c.rect(0, 0, w, h); c.clip();
   }
 
   class StuntExCockpit {
@@ -793,12 +505,9 @@
       this.rotation = Math.atan((steering || 0) * 4.5) * (this.sequential ? .14 : model === 'rally' ? .32 : .42);
     }
 
-    // At rest only the trip computer changes, ten times a second. Avoid a
-    // large GPU texture upload when the instruments would be identical.
     get frameKey() {
       if (this.path || this.pulse) return null;
-      const tenths = this.model === 'rally' || this.model === 'turbo' ? Math.max(0, Math.floor(this.lastTick * 10)) : 0;
-      return [this.model, this.manual, this.gear, this.speed, this.rpm, this.rotation.toFixed(4), tenths].join('/');
+      return [this.model, this.manual, this.gear, this.speed, this.rpm, this.rotation.toFixed(4)].join('/');
     }
 
     clearCache() {
@@ -812,51 +521,14 @@
       this.clearCache();
       this.width = w;
       this.resolution = resolution;
-      this.scales = [];
-      const driver = this.driver = Math.max(269, Math.min(w * .44, w - 455));
       this.layers = {};
-      if (this.model !== 'formula') {
-        this.layers.fascia = raster(w, 260, resolution, c => {
-          if (this.model === 'prototype') prototype(c, w);
-          else {
-            fascia(c, w, driver, this);
-            c.translate(driver, 0);
-            binnacle(c, this);
-          }
-        });
-      }
-      this.layers.wheel = this.sequential ? raster(540, 224, resolution, c => {
-        c.translate(270, 112);
-        raceWheel(c, this);
-      }) : raster(532, 532, resolution, c => {
-        c.translate(266, 266);
-        rim(c, this);
-      });
-      if (!this.sequential) this.layers.plate = raster(210, 210, resolution, c => plate(c, this));
-    }
-
-    draw(c, rect, dpr = 1) {
-      if (!this.car || !rect.w || !rect.h) return;
-      const w = Math.max(744, 260 * rect.w / rect.h);
-      this.prepare(w, rect.h * dpr / 260);
-      viewport(c, rect, w, 260);
-      if (this.layers.fascia) c.drawImage(this.layers.fascia, 0, 0, w, 260);
+      if (this.model === 'prototype') this.layers.fascia = raster(w, 260, resolution, c => prototype(c, w));
       if (this.sequential) {
-        this.drawRaceWheel(c, w);
-      } else {
-        if (this.tripX !== null) {
-          c.save(); c.translate(this.tripX, 118); trip(c, this, true); c.restore();
-        }
-        c.translate(this.driver, 0);
-        liveInstruments(c, this);
-        c.save(); c.translate(346, 149); c.scale(.965, .965); c.translate(-105, -105);
-        c.drawImage(this.layers.plate, 0, 0, 210, 210);
-        lever(c, this);
-        c.restore();
-        c.translate(0, 246); c.scale(1, .923); c.rotate(this.rotation);
-        c.drawImage(this.layers.wheel, -266, -266, 532, 532);
-      }
-      c.restore();
+        this.layers.wheel = raster(540, 224, resolution, c => {
+          c.translate(270, 112);
+          raceWheel(c, this);
+        });
+      } else this.layers.plate = raster(210, 210, resolution, c => plate(c, this));
     }
 
     drawRaceWheel(c, w) {
@@ -881,7 +553,7 @@
       if (!this.car || !rect.w || !rect.h) return;
       const w = this.sequential ? 600 : 210, h = this.sequential ? 260 : 210;
       const scale = Math.min(rect.w / w, rect.h / h);
-      if (!this.layers) this.prepare(744, scale * dpr);
+      this.prepare(744, scale * dpr);
       c.save();
       c.translate(rect.x + (rect.w - w * scale) / 2, rect.y + (rect.h - h * scale) / 2);
       c.scale(scale, scale);

@@ -23,8 +23,6 @@
     const lower = Math.round(clamp(pad * 1.05, 54, 100));
     const deck = driving && portrait ? lower + auxiliary + gapY + 2 * inset + safe.bottom : 0;
     const carBase = h - deck;
-    const dashH = Math.round(Math.min(w * .365, carBase * (compact ? .295 : .27), 360));
-    const dash = inside ? box(0, carBase - dashH, w, dashH) : null;
     const deckBox = deck ? box(0, carBase, w, deck) : null;
     if (driving) {
       key('left', l, base - lower, pad, lower);
@@ -72,7 +70,7 @@
     const meter = !inside ? box(start, bottom - meterH, meterW, meterH) : null;
     const shift = meter ? box(meter.x + meter.w + 8, bottom - shiftH, shiftW, shiftH) : null;
     const bannerY = Math.max(top + 6, mirror ? mirror.y + mirror.h + 12 : small ? top + clockH + listH + 9 : top);
-    return { compact, buttons, times, roster, mirror, map, dash, deck: deckBox, meter, shift, bannerY };
+    return { compact, buttons, times, roster, mirror, map, deck: deckBox, meter, shift, bannerY };
   }
 
   function rounded(c, x, y, w, h, radius, fill, stroke, weight = 1) {
@@ -321,10 +319,9 @@
       }
     }
     draw(data) {
-      const { compact, dash, deck, map, mirror, buttons, bannerY } = this.slots;
+      const { compact, deck, map, mirror, buttons, bannerY } = this.slots;
       this.order = 0;
       for (const layer of this.layers.values()) layer.mesh.visible = false;
-      this.tile('dash', dash, this.cockpit.frameKey, (c,w,h,dpr) => this.cockpit.draw(c, box(0,0,w,h), dpr));
       this.tile('deck', deck, 'deck', (c,w,h) => {
         c.fillStyle = gradient(c, h, '#263139', '#0b1219');
         c.fillRect(0, 0, w, h);

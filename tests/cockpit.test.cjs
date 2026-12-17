@@ -86,40 +86,120 @@ function context() {
   const c = { labels, depth: 0, save() { this.depth++; }, restore() { this.depth--; },
     createLinearGradient() { return gradient; }, fillText(label) { labels.push(label); } };
   for (const method of ['beginPath', 'closePath', 'arc', 'clip', 'rect', 'roundRect',
-    'fillRect', 'fill', 'stroke', 'setLineDash', 'moveTo', 'lineTo', 'bezierCurveTo',
+    'clearRect', 'fillRect', 'fill', 'stroke', 'setLineDash', 'moveTo', 'lineTo', 'bezierCurveTo',
     'quadraticCurveTo', 'rotate', 'scale', 'translate', 'drawImage']) c[method] = () => {};
   return c;
 }
 
-test('all eight instrument clusters support small and wide engine surfaces, replay and resizes', t => {
+global.THREE = require('../vendor/three/three.min.js');
+for (const name of ['windshield', 'bonnet', 'driver-controls', 'cabin']) require('../stunts/' + name + '.js');
+
+function renderFixture(t) {
   const textures = [];
   global.document = { createElement(tag) {
     assert.equal(tag, 'canvas');
-    const surface = { getContext: () => context() };
+    const c = context();
+    const surface = { getContext: () => c };
     textures.push(surface);
     return surface;
   } };
   t.after(() => { delete global.document; });
+  const world = { scene: new THREE.Scene(), sun: new THREE.DirectionalLight() };
+  const views = [], camera = new THREE.PerspectiveCamera();
+  const renderer = {
+    shadowMap: { autoUpdate: true }, autoClear: true, target: null,
+    getRenderTarget() { return this.target; },
+    setRenderTarget(target) { this.target = target; },
+    clearDepth() { assert.equal(this.target, null); },
+    render(scene, eye) {
+      assert.equal(this.shadowMap.autoUpdate, false);
+      assert.equal(this.autoClear, scene === world.scene);
+      scene.updateMatrixWorld(true);
+      eye.updateMatrixWorld(true);
+      views.push(this.target);
+    }
+  };
+  return { textures, views, camera, world, renderer };
+}
+
+const wide = { width: 1280, height: 720, slots: {} };
+const tall = { width: 390, height: 844, slots: { deck: { h: 168 } } };
+
+test('all eight interiors have clear mirror sightlines, working instruments and reusable 3D controls', t => {
+  const { textures, camera, world, renderer } = renderFixture(t);
   const panel = new StuntExCockpit();
+  const profiles = new Set();
   for (const info of StuntExCars) for (const manual of [true, false]) {
-    const car = vehicle(info, manual);
+    const car = { ...vehicle(info, manual), q: [0, 0, 0, 1], local: v => v };
     panel.update(car, 1);
+    const cabin = new StuntExCabin(panel);
     const shift = { x: 10, y: 40, w: 124, h: 90 };
     panel.drawShift(context(), shift, 2);
-    for (const rect of [{ x: 0, y: 600, w: 320, h: 110 }, { x: 0, y: 510, w: 1680, h: 230 }]) {
-      const c = context();
-      panel.draw(c, rect, 2);
-      assert.ok(c.labels.includes(car.kmh));
-      assert.ok(c.labels.includes(car.gear));
-      const count = textures.length;
-      car.gear = car.gear === 1 ? 2 : 1;
+    cabin.render(renderer, world, camera, 1, wide);
+    const { scene, controls, eye } = cabin;
+    const bonnet = scene.getObjectByName('Bonnet, wings and wipers');
+    assert.equal(!!bonnet, info.id !== 'formula');
+    if (bonnet) profiles.add(new THREE.Box3().setFromObject(bonnet).min.toArray().join());
+    assert.equal(cabin.frame.children.length === 0, info.id === 'formula');
+    assert.equal(!!controls.shifter, !info.sequential);
+    assert.ok(controls.wheel.getObjectByName('Steering'));
+    const count = textures.length;
+    const direction = controls.wheel.getObjectByName('Steering').rotation.z;
+    for (const size of [tall, wide]) {
+      car.gear = 2;
       panel.update(car, 2, -.3);
-      panel.draw(c, rect, 2);
-      panel.drawShift(c, shift, 2);
-      assert.equal(textures.length, count, 'animating the wheel and gears reuses cached textures');
-      assert.equal(c.depth, 0);
+      panel.drawShift(context(), shift, 2);
+      cabin.render(renderer, world, camera, 100, size);
+      assert.notEqual(controls.wheel.getObjectByName('Steering').rotation.z, direction);
+      assert.equal(textures.length, count);
+      assert.equal(cabin.scene, scene);
+      for (const side of ['Left', 'Right']) {
+        const glass = scene.getObjectByName(side + ' mirror glass');
+        const point = new THREE.Box3().setFromObject(glass).getCenter(new THREE.Vector3()).project(eye);
+        assert.ok(Math.abs(point.x) < 1 && Math.abs(point.y) < 1);
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(point, eye);
+        assert.equal(ray.intersectObjects(scene.children, true).find(h => !h.object.material.transparent)?.object.name,
+          glass.name, info.id);
+        assert.equal(glass.material.map.repeat.x, -1);
+      }
+      const lcd = scene.getObjectByName('readout');
+      if (!info.sequential) {
+        const labels = lcd.material.map.image.getContext('2d').labels;
+        assert.ok(labels.includes(car.kmh) && labels.includes(car.gear));
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(lcd.getWorldPosition(new THREE.Vector3()).project(eye), eye);
+        assert.equal(ray.intersectObjects(scene.children, true)[0]?.object.name, 'readout', info.id);
+      }
     }
+    let disposed = 0;
+    for (const v of cabin.views) v.target.addEventListener('dispose', () => ++disposed);
+    cabin.destroy();
+    assert.equal(disposed, 2);
   }
+  assert.equal(profiles.size, 7);
   panel.destroy();
-  assert.ok(textures.every(surface => surface.width === 1 && surface.height === 1));
+  assert.ok(textures.every(surface => surface.getContext().depth === 0));
+});
+
+test('mirrors look back to opposite sides, stagger renders and restore WebGL state even on failure', t => {
+  const { views, camera, world, renderer } = renderFixture(t);
+  const panel = new StuntExCockpit();
+  panel.update({ ...vehicle(StuntExCars[0], true), q: [0, 0, 0, 1], local: v => v }, 0);
+  const cabin = new StuntExCabin(panel);
+  for (const now of [1, 16, 48, 96]) cabin.render(renderer, world, camera, now, wide);
+  const [left, right] = cabin.views;
+  assert.notEqual(left.target, right.target);
+  assert.deepEqual(views, [left.target, right.target, null, null, right.target, null, left.target, null]);
+  for (const { side, rear } of cabin.views) {
+    assert.ok(side * rear.position.x > 0);
+    const direction = rear.getWorldDirection(new THREE.Vector3());
+    assert.ok(side * direction.x > 0 && direction.z > .8);
+  }
+  renderer.render = () => { throw Error('interrupted'); };
+  assert.throws(() => cabin.render(renderer, world, camera, 167, wide), /interrupted/);
+  assert.equal(renderer.target, null);
+  assert.equal(renderer.shadowMap.autoUpdate, true);
+  assert.equal(renderer.autoClear, true);
+  cabin.destroy();
 });

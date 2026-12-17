@@ -19,7 +19,7 @@ for (const [width, height, safe] of [
     for (const inside of [false, true]) {
       for (const manual of [true, false]) {
         const view = layout({ width, height, safe, touch: true, inside, manual, replay: false, reset: true, racers: 5 });
-        const { buttons, dash, roster, times, mirror, map, meter, shift } = view;
+        const { buttons, deck, roster, times, mirror, map, meter, shift } = view;
         assert.equal(buttons.length, manual ? 10 : 8);
         for (const key of buttons) {
           assert.ok(key.w >= 44 && key.h >= 44, key.id);
@@ -30,7 +30,8 @@ for (const [width, height, safe] of [
         for (const [i, a] of parts.entries()) {
           for (const b of parts.slice(i + 1)) assert.ok(!overlaps(a, b), JSON.stringify({ a, b }));
         }
-        if (dash && width < height) assert.ok(buttons.every(key => !overlaps(key, dash)));
+        if (deck) assert.ok(buttons.filter(key => ['left', 'right', 'brake', 'gas', 'up', 'down', 'handbrake'].includes(key.id))
+          .every(key => key.y >= deck.y));
         if (shift) assert.ok(shift.y > height * .54, 'leave chase view clear');
       }
     }
