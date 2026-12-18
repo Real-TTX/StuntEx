@@ -119,11 +119,12 @@
     if (paint) paint(context);
     return { context, map };
   }
-  function text(c, str, x, y, size, color = '#faffff', weight = '700') {
+  function text(c, str, x, y, size, color = '#faffff', weight = '700', maxWidth) {
     c.fillStyle = color;
     c.font = weight + ' ' + size + 'px Arial, sans-serif';
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(str, x, y);
+    if (maxWidth) c.fillText(str, x, y, maxWidth);
+    else c.fillText(str, x, y);
   }
   function rect(c, x, y, w, h, color) {
     c.fillStyle = color; c.fillRect(x, y, w, h);
@@ -416,10 +417,12 @@
       if (prototype) {
         rect(c, 163, 46, 122, 172, '#df2721');
         text(c, state.label, 224, 139, 158);
-        text(c, state.speed, 81, 127, 79);
-        text(c, 'KM/H', 81, 187, 23, '#cad5df');
-        text(c, state.rpm, 366, 128, 48);
-        text(c, 'RPM', 366, 187, 23, '#cad5df');
+        // Keep the figures tall on small screens. Condense only readings
+        // that would cross the gear indicator, including five-digit revs.
+        text(c, state.speed, 81, 111, 121, '#ffffff', '900', 147);
+        text(c, 'KM/H', 81, 191, 28, '#cad5df');
+        text(c, state.rpm, 366, 112, 82, '#ffe2d9', 'bold', 148);
+        text(c, 'RPM', 366, 191, 28, '#cad5df');
         rect(c, 13, 230, 420, 10, '#451a1b');
         rect(c, 13, 230, 420 * Math.min(1, t), 10, accent);
       } else {
@@ -428,7 +431,7 @@
         text(c, state.speed, 140, 96, 114, '#f2fffc', 'italic 900');
         text(c, 'KM/H', 140, 159, 22, '#ccdedf');
         text(c, 'RPM', 53, 218, 24, '#8ee7fb');
-        text(c, state.rpm, 179, 218, 54, '#8ee7fb');
+        text(c, state.rpm, 179, 218, 64, '#8ee7fb', 'bold', 178);
         text(c, state.label, 363, 134, 181, state.pulse > .54 ? '#ffffff' : accent);
         text(c, state.manual ? 'SEQ' : 'AUTO', 363, 226, 23, accent);
       }

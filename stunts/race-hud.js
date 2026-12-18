@@ -62,16 +62,25 @@
     // Keep the entire silhouette clear in chase view. The selector sits
     // beside the speedometer, even on a short landscape phone.
     const available = room - (driving && !deck ? pad * 4 + 24 : 0);
-    const meterW = Math.min(compact ? 171 : 230, available * (sequential ? .54 : .61));
-    const meterH = compact ? Math.min(55, h * .166) : 82;
-    const maxShift = sequential ? (compact ? 138 : 226) : (compact ? 104 : 182);
-    const shiftW = Math.min(maxShift, available - meterW - 8);
-    const shiftH = Math.min(shiftW * (sequential ? .59 : .91), h * .22);
-    const start = driving ? (l + r - meterW - shiftW - 8) / 2 : r - meterW - shiftW - 8;
+    // The race wheel is both the instrument cluster and the shifter.
+    // Road cars keep a fixed gap for the gate, so the needles never jump
+    // sideways when the lever appears on a phone or with automatic gears.
+    const gapX = sequential ? 0 : 6;
+    const shiftW = sequential ? 0 : Math.min(compact ? 104 : 182, available * .32);
+    const shiftH = Math.min(shiftW * .91, h * .22);
+    const maxH = Math.min(h * (compact && !deck ? .26 : .224), Math.max(50, bottom - h * .55));
+    const meterW = Math.min(available - shiftW - gapX, compact ? 292 : 396, maxH * (sequential ? 1.84 : 2.1));
+    const meterH = Math.min(meterW * (sequential ? .55 : .49), maxH);
+    const span = meterW + gapX + shiftW;
+    const start = driving ? (l + r - span) / 2 : r - span;
     const meter = !inside ? box(start, bottom - meterH, meterW, meterH) : null;
-    const shift = meter ? box(meter.x + meter.w + 8, bottom - shiftH, shiftW, shiftH) : null;
+    const shift = meter && !sequential ? box(meter.x + meter.w + gapX, bottom - shiftH, shiftW, shiftH) : null;
+    // Reserve room below the car only when the instruments reach its lane.
+    // Include the gate between shifts to keep the horizon fixed.
+    const chaseLift = meter && meter.x < w / 2 + h * .2
+      ? Math.max(0, Math.round(h * .78 - Math.min(meter.y, shift?.y ?? h))) : 0;
     const bannerY = Math.max(top + 6, mirror ? mirror.y + mirror.h + 12 : small ? top + clockH + listH + 9 : top);
-    return { compact, buttons, times, roster, mirror, map, deck: deckBox, meter, shift, bannerY };
+    return { compact, buttons, times, roster, mirror, map, deck: deckBox, meter, shift, chaseLift, bannerY };
   }
 
   function rounded(c, x, y, w, h, radius, fill, stroke, weight = 1) {
@@ -291,31 +300,6 @@
         });
       });
     }
-    speed(data) {
-      const { compact, meter } = this.slots;
-      const { kmh, gear, rpm, model, view } = data;
-      this.tile('speed', meter, [kmh, gear, rpm, view].join('/'), (c,w,h) => {
-        face(c, w, h);
-        if (w < 144 || h < 52) {
-          c.scale(w / 144, h / 55);
-          w = 144;
-          h = 55;
-        }
-        label(c, kmh, 11, h * .41, compact ? 28 : 39, white, 'left', 'italic bold');
-        label(c, 'km/h', compact ? 69 : 88, h * .49, compact ? 11 : 12, grey);
-        rounded(c, w - 46, 7, 37, compact ? 28 : 37, 4, amber);
-        label(c, gear, w - 27, compact ? 22 : 27, compact ? 20 : 26, dark, 'center', 'bold', mono);
-        const step = (w - 20) / 22;
-        for (let i = 0; i < 22; i++) {
-          c.fillStyle = i >= rpm ? '#465964' : i > 18 ? '#ff6050' : i > 14 ? amber : mint;
-          c.fillRect(10 + i * step, compact ? h - 14 : h - 30, step - 1.5, 6);
-        }
-        if (!compact) {
-          label(c, model, 10, h - 12, 11, grey);
-          label(c, view, w - 10, h - 12, 11, grey, 'right');
-        }
-      });
-    }
     draw(data) {
       const { compact, deck, map, mirror, buttons, bannerY } = this.slots;
       this.order = 0;
@@ -343,7 +327,6 @@
         c.drawImage(data.map, (w - width) / 2, 2, width, height - 4);
         if (legend) label(c, 'TORE   ' + data.gates, w / 2, h - 9, compact ? 10 : 12, mint, 'center');
       });
-      if (!data.inside) this.speed(data);
       for (const rect of buttons) {
         const { id } = rect;
         const pressed = this.touch.active(id);

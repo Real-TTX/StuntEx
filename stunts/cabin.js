@@ -73,7 +73,8 @@
     const { sequential } = panel;
     const deck = group(scene, 0, -.441, -.786);
     deck.rotation.x = -.48;
-    const cluster = group(deck, sequential ? 0 : -.086, .006, .008);
+    const mount = group(deck, -.086, .006, .008);
+    const cluster = group(mount, 0, 0, 0);
     const fixed = casting(deck), pod = casting(cluster);
     const needles = [], screens = [];
     function surface(node, kind, x, y, z, w, h, px, py, live = false, round = false, paint) {
@@ -108,18 +109,47 @@
     }
     fixed.finish();
     return {
-      deck, cluster,
-      update() {
+      deck, mount, cluster,
+      update(exterior = false) {
         for (const { kind, needle } of needles) {
           const reading = kind === 'speed' ? panel.speed / 320 : panel.rpm / (Math.ceil(panel.limit / 1000) * 1000);
           needle.rotation.z = -root.StuntExDialAngle(reading);
         }
         for (const screen of screens) {
+          if (exterior && screen.kind === 'trip') continue;
           const rev = Math.min(1, panel.rpm / panel.limit);
           const key = screen.kind === 'trip' ? Math.floor(panel.lastTick * 10) + '/' + Math.ceil(rev * 14)
             : [panel.speed, panel.gear, panel.pulse > .28, Math.ceil(rev * 32)].join('/');
           if (screen.key !== key) { screen.draw(); screen.key = key; }
         }
+      }
+    };
+  }
+
+  // Frame a full-size assembly in a HUD rectangle. Off-axis projection
+  // keeps CSS pixels independent of WebKit's square drawing buffer.
+  function instrumentView(position, width, height) {
+    const scene = new T.Scene();
+    const camera = new T.PerspectiveCamera(25, 1, .05, 2);
+    const key = new T.DirectionalLight(0xffeed9, .74);
+    const rim = new T.DirectionalLight(0xadcff5, .47);
+    key.position.set(-.65, .81, .55);
+    rim.position.set(1, .4, -.35);
+    scene.add(new T.HemisphereLight(0xfff9f1, 0x9cadbe, .79), key, rim);
+    camera.position.fromArray(position);
+    camera.lookAt(0, 0, 0);
+    let previous;
+    return {
+      scene, camera,
+      draw(renderer, display, slot, assembly) {
+        if (assembly.parent !== scene) scene.add(assembly);
+        if (previous !== slot) {
+          previous = slot;
+          const span = Math.max(height, width * slot.h / slot.w);
+          camera.fov = 2 * Math.atan(span / (2 * camera.position.length())) * 180 / Math.PI;
+          camera.setViewOffset(slot.w, slot.h, -slot.x, -slot.y, display.width, display.height);
+        }
+        renderer.render(scene, camera);
       }
     };
   }
@@ -223,7 +253,7 @@
       this.driver.scale.x = correction;
       if (!this.panel.sequential) {
         this.dash.deck.scale.x = Math.max(.84, correction);
-        this.dash.cluster.scale.x = .94 * correction / this.dash.deck.scale.x;
+        this.dash.mount.scale.x = .94 * correction / this.dash.deck.scale.x;
       }
     }
 
@@ -246,55 +276,39 @@
       this.lastMirror = now;
     }
 
-    // Both perspectives use the same live parts, including the moving
-    // selector, the hinged paddles and the telemetry on the race wheels.
-    // Only the mount changes. All transforms in the mechanism stay local.
-    mountSelector(parent) {
+    // Transfer the live controls without changing any local transforms.
+    // The cockpit mounts retain the dashboard's slope and aspect correction.
+    mountCockpit() {
       const { selector, shifter, wheel } = this.controls;
-      const mount = parent || shifter || wheel;
-      if (selector.parent !== mount) mount.add(selector);
+      const controlMount = shifter || wheel;
+      const { cluster, mount } = this.dash;
+      if (cluster.parent !== mount) mount.add(cluster);
+      if (selector.parent !== controlMount) controlMount.add(selector);
     }
 
-    makeInset() {
-      const scene = new T.Scene();
-      const camera = new T.PerspectiveCamera(25, 1, .05, 2);
-      const key = new T.DirectionalLight(0xffeed9, .74);
-      const rim = new T.DirectionalLight(0xadcff5, .47);
-      key.position.set(-.65, .81, .55);
-      rim.position.set(1, .4, -.35);
-      scene.add(new T.HemisphereLight(0xfff9f1, 0x9cadbe, .79), key, rim);
-      // Look across the gate from the driver's side. Keep the steering
-      // display almost face-on so both paddles can clear the grips.
-      if (this.panel.sequential) camera.position.set(-.09, -.12, .74);
-      else camera.position.set(-.105, -.254, .416);
-      camera.lookAt(0, 0, 0);
-      this.inset = { scene, camera };
-    }
-
-    renderShift(renderer, display) {
-      const { shift, compact } = display.slots;
-      if (!shift || shift.w <= 0 || shift.h <= 0) return;
-      if (!this.panel.shifting && (!this.panel.manual || compact)) return;
+    renderInstruments(renderer, display) {
+      const { meter, shift, compact } = display.slots;
+      if (!meter || meter.w <= 0 || meter.h <= 0) return;
       if (!this.scene) this.build();
-      if (!this.inset) this.makeInset();
-      const { scene, camera } = this.inset;
-      this.mountSelector(scene);
-      this.controls.update(this.panel);
-      if (this.inset.slot !== shift) {
-        this.inset.slot = shift;
-        const race = this.panel.sequential;
-        const span = Math.max(race ? .238 : .182, (race ? .436 : .203) * shift.h / shift.w);
-        camera.fov = 2 * Math.atan(span / (2 * camera.position.length())) * 180 / Math.PI;
-        // Extend the small view to the entire CSS viewport. This also handles
-        // WebKit's square drawing buffer without changing the renderer size.
-        camera.setViewOffset(shift.w, shift.h, -shift.x, -shift.y, display.width, display.height);
-      }
+      const { sequential, shifting, manual } = this.panel;
+      const showGate = !sequential && shift && shift.w > 0 && shift.h > 0 && (shifting || (manual && !compact));
+      // Both race wheels carry speed, revs and gear. Keep the whole wheel
+      // visible even between shifts, including in automatic mode.
+      this.meterView ??= sequential
+        ? instrumentView([-.09, -.12, .74], .436, .238)
+        : instrumentView([-.12, .138, .87], .434, .209);
+      if (!sequential) this.dash.update(true);
+      if (sequential || showGate) this.controls.update(this.panel);
       const clear = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate;
       try {
         renderer.autoClear = false;
         renderer.shadowMap.autoUpdate = false;
         renderer.clearDepth();
-        renderer.render(scene, camera);
+        this.meterView.draw(renderer, display, meter, sequential ? this.controls.selector : this.dash.cluster);
+        if (showGate) {
+          this.gateView ??= instrumentView([-.105, -.254, .416], .203, .182);
+          this.gateView.draw(renderer, display, shift, this.controls.selector);
+        }
       } finally {
         renderer.autoClear = clear;
         renderer.shadowMap.autoUpdate = shadows;
@@ -303,7 +317,7 @@
 
     render(renderer, world, camera, now, display) {
       if (!this.scene) this.build();
-      this.mountSelector();
+      this.mountCockpit();
       this.fit(display);
       const { car, rotation, speed, model } = this.panel;
       this.controls.update(this.panel);
@@ -333,8 +347,8 @@
 
     destroy() {
       if (!this.scene) return;
-      this.mountSelector();
-      this.inset = null;
+      this.mountCockpit();
+      this.meterView = this.gateView = null;
       const resources = new Set();
       this.scene.traverse(obj => {
         if (!obj.isMesh) return;

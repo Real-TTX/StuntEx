@@ -159,9 +159,15 @@
         knob(x, -.03, .024, chrome, 0x233d34);
         fixed.ring(chrome, x, -.03, .023, .033, .002);
       }
-      dial('speed', -.122, -.003, .054, chrome, 0x963321, .005);
-      dial('rpm', .122, -.003, .054, chrome, 0x963321, .005);
-      display(0, .006, .099, .052, chrome, .014);
+      // A brass-edged bridge joins the two deep cups. Give the ivory
+      // counter the full height between the top and bottom rails.
+      pod.slab(0x302318, 0, -.002, .01, .244, .111, .049, .019);
+      pod.slab(0xd3a972, 0, -.002, .013, .244, .105, .008, .016);
+      pod.slab(0x163b2f, 0, -.002, .016, .244, .098, .007, .014);
+      for (const sign of [-1, 1]) pod.disc(0x133227, sign * .126, -.003, .032, .07, .065);
+      dial('speed', -.126, -.003, .054, chrome, 0x963321, .005);
+      dial('rpm', .126, -.003, .054, chrome, 0x963321, .005);
+      display(0, -.002, .104, .072, chrome, .014);
     }
 
     function muscle() {

@@ -33,11 +33,25 @@ for (const [width, height, safe] of [
         }
         if (deck) assert.ok(buttons.filter(key => ['left', 'right', 'brake', 'gas', 'up', 'down', 'handbrake'].includes(key.id))
           .every(key => key.y >= deck.y));
-        if (!inside) assert.ok(shift.w > 0 && shift.h > 0 && shift.y > height * .54, 'leave chase view clear');
+        assert.equal(!!meter, !inside);
+        assert.equal(!!shift, !inside && !sequential);
+        for (const part of [meter, shift].filter(Boolean)) {
+          assert.ok(part.w > 0 && part.h > 0 && part.y > height * .54, 'leave chase view clear');
+          assert.ok(part.x >= safe.left && part.x + part.w <= width - safe.right);
+          assert.ok(part.y + part.h <= (deck?.y ?? height - safe.bottom));
+        }
       }
     }
   });
 }
+
+test('a narrow window reserves room for the cluster below the car even without touch controls', () => {
+  const narrow = layout({ width: 800, height: 500, safe: zero, touch: false, manual: false });
+  assert.ok(narrow.chaseLift > 0);
+  assert.ok(500 * .78 - narrow.chaseLift <= narrow.meter.y);
+  const wide = layout({ width: 1920, height: 1080, safe: zero, touch: false, manual: true });
+  assert.equal(wide.chaseLift, 0);
+});
 
 test('replays keep the camera and pause controls but disable the pedals', () => {
   const view = layout({ width: 844, height: 390, safe: notch, touch: true, manual: true, replay: true });

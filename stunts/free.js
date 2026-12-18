@@ -254,7 +254,7 @@
     mapContext.lineWidth = 2;
     mapContext.stroke();
   }
-  const data = { manual, menu, map, track: track.name, model: selectedCar.name, order: [] };
+  const data = { manual, menu, map, track: track.name, order: [] };
   const hud = {
     msg: showMessage,
     flash(text) {
@@ -265,12 +265,11 @@
     update(race) {
       speedDisplay.textContent = Math.round(race.car.kmh);
       gearDisplay.textContent = race.car.gear === -1 ? 'R' : race.car.gear || 'N';
-      const revs = Math.min(1, race.car.rpm / race.carData.spec.maxRpm);
       if (race.mode !== 'replay') timeDisplay.textContent = formatTime(race.time + race.penalty);
       viewDisplay.textContent = viewNames[race.view];
       const inside = race.view === 'cockpit';
       race.model.setBraking?.(race.mode === 'replay' ? race.rec[race.replay.i].braking : race.mode === 'countdown' || race.braking);
-      // Keep the shifter running in the exterior views and on replay time.
+      // Drive all instruments from the same clock, including during replays.
       const animationTime = race.mode === 'replay' ? race.replay.t : race.mode === 'countdown' ? -race.count : race.time;
       cockpit.update(race.car, animationTime, race.visualSteer);
       const replay = race.mode === 'replay';
@@ -291,8 +290,7 @@
       drawMap(race, currentGate);
       Object.assign(data, {
         inside, replay, reset: !resetButton.hidden, practice: practice && byId('practice-label').textContent,
-        view: viewNames[race.view], gates: gateDisplay.textContent, clock: timeDisplay.textContent,
-        kmh: speedDisplay.textContent, gear: gearDisplay.textContent, rpm: Math.round(revs * 22),
+        gates: gateDisplay.textContent, clock: timeDisplay.textContent,
         best: Number.isFinite(best) ? formatTime(best) : '', notice: notice.textContent,
         flash: byId('flash').hidden ? '' : byId('flash').textContent
       });
@@ -564,18 +562,15 @@
       world.followCamera(camera);
       if (!menu.open) audio.update(game.car);
       const mirror = display.prepare(data);
-      // On phones the instruments share the centre of the screen with the
-      // car. Reserve their space even between shifts so the view stays still.
       const { width, height, slots } = display;
-      const lift = display.mobile && game.view === 'chase' && slots.shift
-        ? Math.max(0, Math.round(height * .78 - slots.shift.y)) : 0;
+      const lift = game.view === 'chase' ? slots.chaseLift : 0;
       if (lift) {
         if (!camera.view?.enabled || camera.view.offsetY !== lift)
           camera.setViewOffset(width, height, 0, lift, width, height);
       } else if (camera.view?.enabled) camera.clearViewOffset();
       renderer.render(world.scene, camera);
       if (data.inside) cabin.render(renderer, world, camera, now, display);
-      else cabin.renderShift(renderer, display);
+      else cabin.renderInstruments(renderer, display);
       if (mirror) {
         const sx = bufferSide ? bufferSide / display.width : 1;
         const sy = bufferSide ? bufferSide / display.height : 1;

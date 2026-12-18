@@ -187,25 +187,25 @@ function exterior(width, height, panel) {
   return { width, height, slots };
 }
 
-function assertInSlot(cabin, { width, height, slots }) {
-  const { x, y, w, h } = slots.shift;
-  const { camera } = cabin.inset;
-  const point = new THREE.Vector3();
+function assertInSlot(assembly, { camera, scene }, { width, height }, slot) {
+  const { x, y, w, h } = slot;
+  assert.equal(assembly.parent, scene);
+  const point = new THREE.Vector3(), pixel = new THREE.Vector2();
   const bounds = new THREE.Box2();
-  cabin.controls.selector.traverse(mesh => {
+  assembly.traverse(mesh => {
     if (!mesh.isMesh) return;
     const position = mesh.geometry.attributes.position;
     for (let i = 0; i < position.count; i++) {
       point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).project(camera);
-      bounds.expandByPoint(new THREE.Vector2((1 + point.x) * width / 2, (1 - point.y) * height / 2));
+      bounds.expandByPoint(pixel.set((1 + point.x) * width / 2, (1 - point.y) * height / 2));
     }
   });
-  const message = cabin.panel.model + ' ' + JSON.stringify({ bounds, slot: slots.shift });
+  const message = assembly.name + ' ' + JSON.stringify({ bounds, slot });
   assert.ok(!bounds.isEmpty() && bounds.min.x >= x && bounds.min.y >= y &&
     bounds.max.x <= x + w && bounds.max.y <= y + h, message);
 }
 
-test('exterior cameras share the live 3D lever or wheel through shifts, resizing and camera changes', t => {
+test('exterior cameras share the 3D instruments and shifter through shifts, resizing and camera changes', t => {
   const { textures, views, camera, world, renderer } = renderFixture(t);
   for (const info of StuntExCars) for (const manual of [true, false]) {
     const panel = new StuntExCockpit(), cabin = new StuntExCabin(panel);
@@ -213,6 +213,8 @@ test('exterior cameras share the live 3D lever or wheel through shifts, resizing
     panel.update(car, 1);
     cabin.render(renderer, world, camera, 1, wide);
     const { selector } = cabin.controls, mount = selector.parent;
+    const { cluster } = cabin.dash;
+    const gauges = info.sequential ? selector : cluster;
     const part = selector.getObjectByName(info.sequential ? 'Upshift' : 'Selector');
     const start = part.matrix.clone(), count = textures.length;
     const desktop = exterior(1280, 720, panel), phone = exterior(390, 844, panel);
@@ -221,27 +223,41 @@ test('exterior cameras share the live 3D lever or wheel through shifts, resizing
     panel.update(car, 2.12, -.5);
     for (const display of [desktop, phone, exterior(568, 285, panel)]) {
       views.length = 0;
-      cabin.renderShift(renderer, display);
-      assert.deepEqual(views, [null]); // No mirror passes.
-      assert.equal(selector.parent, cabin.inset.scene);
-      assertInSlot(cabin, display);
+      cabin.renderInstruments(renderer, display);
+      assert.deepEqual(views, info.sequential ? [null] : [null, null]); // No mirror passes.
+      assertInSlot(gauges, cabin.meterView, display, display.slots.meter);
+      if (!info.sequential) assertInSlot(selector, cabin.gateView, display, display.slots.shift);
     }
     const midway = part.matrix.clone();
     assert.ok(!midway.equals(start));
     cabin.render(renderer, world, camera, 100, wide);
     assert.equal(selector.parent, mount);
+    assert.equal(cluster.parent, cabin.dash.mount);
     assert.ok(part.matrix.equals(midway));
     panel.update(car, 2.5, .5);
-    cabin.renderShift(renderer, phone);
+    cabin.renderInstruments(renderer, phone);
     assert.ok(!part.matrix.equals(midway));
-    assertInSlot(cabin, phone);
+    assertInSlot(gauges, cabin.meterView, phone, phone.slots.meter);
+    if (!info.sequential) assertInSlot(selector, cabin.gateView, phone, phone.slots.shift);
     assert.equal(textures.length, count);
+    // Speed and revs remain live when the shift animation ends.
+    car.kmh = 173;
+    car.rpm = 5550;
     panel.update(car, 3.5);
     views.length = 0;
-    cabin.renderShift(renderer, phone);
-    assert.equal(views.length, 0);
-    cabin.renderShift(renderer, desktop);
-    assert.equal(views.length, manual ? 1 : 0);
+    cabin.renderInstruments(renderer, phone);
+    assert.deepEqual(views, [null]);
+    assert.equal(gauges.parent, cabin.meterView.scene);
+    const labels = [];
+    gauges.traverse(obj => {
+      const canvas = obj.material?.map?.image;
+      if (canvas) labels.push(...canvas.getContext('2d').labels);
+    });
+    assert.ok(labels.includes(car.kmh), info.id);
+    if (info.sequential) assert.ok(labels.includes(car.rpm), info.id);
+    views.length = 0;
+    cabin.renderInstruments(renderer, desktop);
+    assert.equal(views.length, manual && !info.sequential ? 2 : 1);
     let disposed = 0;
     part.getObjectByProperty('isMesh', true).geometry.addEventListener('dispose', () => ++disposed);
     cabin.destroy();
@@ -250,14 +266,56 @@ test('exterior cameras share the live 3D lever or wheel through shifts, resizing
   }
 });
 
-test('a failed 3D shift pass restores WebGL state', t => {
+test('exterior needles follow the car, including a replay rewind, without redrawing static dials', t => {
+  const { renderer, world, camera } = renderFixture(t);
+  for (const info of StuntExCars.filter(v => !v.sequential)) {
+    const panel = new StuntExCockpit(), cabin = new StuntExCabin(panel);
+    const car = { ...vehicle(info, false), q: [0, 0, 0, 1], local: v => v };
+    panel.update(car, 0);
+    const screen = exterior(844, 390, panel);
+    cabin.renderInstruments(renderer, screen);
+    const { cluster } = cabin.dash;
+    const lcd = cluster.getObjectByName('readout').material.map;
+    const hands = cluster.children.filter(child => child.isGroup);
+    const dials = ['speed', 'rpm'].map(name => cluster.getObjectByName(name)).filter(Boolean);
+    const versions = dials.map(dial => dial.material.map.version);
+    assert.equal(hands.length, dials.length);
+    for (const [time, speed, rpm] of [[4, 201, 5800], [1, 41, 2375], [0, 0, 950]]) {
+      car.kmh = speed;
+      car.rpm = rpm;
+      panel.update(car, time);
+      cabin.renderInstruments(renderer, screen);
+      const version = lcd.version;
+      assert.ok(lcd.image.getContext('2d').labels.includes(speed));
+      for (const [i, dial] of dials.entries()) {
+        const ratio = dial.name === 'speed' ? speed / 320 : rpm / (Math.ceil(panel.limit / 1000) * 1000);
+        assert.equal(hands[i].rotation.z, -StuntExDialAngle(ratio));
+        assert.equal(dial.material.map.version, versions[i]);
+      }
+      cabin.render(renderer, world, camera, time * 1000, wide);
+      assert.equal(cabin.scene.getObjectByName('readout').material.map, lcd);
+      assert.equal(lcd.version, version);
+    }
+    let disposed = 0;
+    lcd.addEventListener('dispose', () => ++disposed);
+    cabin.renderInstruments(renderer, screen);
+    cabin.destroy();
+    assert.equal(disposed, 1);
+    panel.destroy();
+  }
+});
+
+test('a failed instrument or shifter pass restores WebGL state', t => {
   const { renderer } = renderFixture(t);
   const panel = new StuntExCockpit(), cabin = new StuntExCabin(panel);
   panel.update(vehicle(StuntExCars[0], true), 1);
-  renderer.render = () => { throw Error('interrupted'); };
-  assert.throws(() => cabin.renderShift(renderer, exterior(1280, 720, panel)), /interrupted/);
-  assert.equal(renderer.autoClear, true);
-  assert.equal(renderer.shadowMap.autoUpdate, true);
+  for (const failAt of [1, 2]) {
+    let pass = 0;
+    renderer.render = () => { if (++pass === failAt) throw Error('interrupted'); };
+    assert.throws(() => cabin.renderInstruments(renderer, exterior(1280, 720, panel)), /interrupted/);
+    assert.equal(renderer.autoClear, true);
+    assert.equal(renderer.shadowMap.autoUpdate, true);
+  }
   cabin.destroy();
 });
 
