@@ -399,78 +399,6 @@
     for (let i = 1; i <= count; i++) slots[i] = [46 * (Math.floor((i - 1) / 2) - 1), i % 2 ? -31 : 31];
     return slots;
   }
-  function plate(c, car) {
-    const { model, manual, count, accent } = car, lamp = inks[model];
-    const lido = model === 'roadster', gearFace = lido || model === 'muscle' || model === 'apex';
-    const panel = gearFace ? chrome(c, 0, 210) : metal(c, 0, 210);
-    if (model === 'turbo') {
-      polygon(c, [0, 26, 26, 1, 183, 1, 209, 26, 209, 183, 183, 209, 26, 209, 0, 183], panel, dark, 3);
-      for (let i = 0; i < 3; ++i) {
-        line(c, 5 + i * 4, 46, 5 + i * 4, 161, i ? accent : lamp, 2);
-        line(c, 205 - i * 4, 46, 205 - i * 4, 161, i ? accent : lamp, 2);
-      }
-    } else {
-      box(c, 1, 1, 208, 208, lido ? 44 : 20, '#0c1116', '#4b5155', 2);
-      box(c, 7, 7, 196, 196, lido ? 38 : 14, panel, '#141719', 4);
-    }
-    box(c, 20, 33, 170, 144, lido ? 34 : 5, shade(c, 33, 144, '#454a50', '#15181d', '#302e32'), '#040708', 4);
-    if (!gearFace) weave(c, 22, 35, 166, 140);
-    for (const x of [25, 185]) for (const y of [22, 188]) screw(c, x, y);
-    box(c, 48, 10, 114, 20, 5, '#141922', '#929899');
-    text(c, manual ? count + ' · MANUAL' : 'AUTOMATIK', 105, 21, 13, lamp);
-    c.save(); c.translate(105, 105);
-    if (manual) {
-      // Draw the outer machined edges first so adjoining cuts are seamless.
-      c.lineCap = 'round';
-      for (const [width, color] of [[22, '#9ba0a2'], [18, '#15181b'], [13, '#030508']]) {
-        line(c, -46, 0, 46, 0, color, width);
-        for (const [x, y] of Object.values(car.positions)) line(c, x, 0, x, y, color, width);
-      }
-      for (const [gear, [x, y]] of Object.entries(car.positions)) {
-        if (gear !== '0') text(c, gear === '-1' ? 'R' : gear, x, y < 0 ? -54 : 55, 19, gear === '-1' ? '#fe8d6a' : white);
-      }
-    } else {
-      box(c, -21, -54, 42, 108, 13, dark, '#9b9e9c', 3);
-      for (let i = -4; i <= 4; i++) line(c, -17, i * 10, 17, i * 10, '#222832', 3);
-      for (let i = 0; i < 3; i++) text(c, ['R', 'N', 'D'][i], -54, (i - 1) * 41, 22);
-      box(c, 35, -51, 35, 102, 4, '#091015', '#676e70', 2);
-      for (let i = 0; i < count; i++) box(c, 43, 31 - i * 14, 19, 8, 1, '#444a51');
-    }
-    c.restore();
-    box(c, 63, 180, 84, 23, 3, dark, '#cccfd1');
-    text(c, manual ? 'M' : 'A', 84, 193, 13, '#c3c6c6');
-    line(c, 100, 185, 100, 198, accent, 1);
-  }
-  function lever(c, car) {
-    const { model, knob, label, gear, manual, pulse, accent } = car;
-    const tint = inks[model];
-    text(c, label, 121, 193, 23, pulse > .3 ? white : tint);
-    c.save(); c.translate(105, 105);
-    if (!manual) {
-      for (let i = 0; i < gear; ++i) box(c, 43 - pulse * 4, 31 - i * 14, 19 + 8 * pulse, 8, 1,
-        i + 1 === gear && pulse > .3 ? white : tint);
-      circle(c, -71, Math.sign(gear) * 41, 4, tint);
-    }
-    c.translate(knob[0], knob[1]);
-    circle(c, 0, 0, 11, '#0a0b0d', '#868889', 2);
-    box(c, -6, -21, 12, 24, 4, gradient(c, -6, 0, 6, 0, '#39434b', '#f7fbef', '#585756'));
-    c.translate(0, -16);
-    if (!manual || model === 'rally' || model === 'turbo') {
-      const w = manual ? 28 : 57;
-      box(c, -w / 2, -12, w, 34, 8, metal(c, -14, 34), '#000', 3);
-      box(c, 3 - w / 2, -10, w - 6, 7, 3, accent);
-      line(c, 6 - w / 2, 9, w / 2 - 6, 9, '#0b1014', 1.8);
-    } else {
-      const wood = model === 'roadster';
-      const colors = wood ? ['#ffcc7b', '#803816', '#3c1604'] :
-        model === 'muscle' ? ['#fff8df', '#c4b695', '#5a4d3e'] : ['#a4abb3', '#3e4348', '#0b1115'];
-      circle(c, 0, 0, 18, shade(c, -18, 36, ...colors), dark, 2);
-      line(c, -8, -9, 8, -9, '#ffffff94', 2);
-      circle(c, 0, 0, 9, '#00000066', '#e0cfb966');
-    }
-    c.restore();
-  }
-
   function moveLever(car, now) {
     const alpha = clamp((now - car.changed) / .32);
     let remaining = car.travel * alpha * alpha * (3 - 2 * alpha);
@@ -488,120 +416,6 @@
     if (alpha >= 1) car.path = null;
   }
 
-  function dial(c, x, y, color, index) {
-    circle(c, x, y, 23, '#0f1215', '#44484b', 1.5);
-    c.save(); c.translate(x, y); c.rotate(-2.2);
-    for (let i = 0; i <= 10; ++i) {
-      line(c, 0, -17, 0, -22, i === index ? color : '#e5e6db', 2);
-      c.rotate(.44);
-    }
-    c.rotate((index - 11) * .44);
-    circle(c, 0, 0, 14, color, dark, 2);
-    box(c, -5, -12, 10, 23, 3, '#22282f');
-    line(c, 0, -11, 0, -3, white, 2);
-    c.restore();
-  }
-
-  // The open F6 carries its display in the wheel. The P1 has a separate
-  // fixed race computer above a lower, cut-away butterfly yoke.
-  function raceWheel(c, car) {
-    const f6 = car.model === 'formula', accent = car.accent;
-    const h = f6 ? 105 : 79;
-    for (const sign of [-1, 1]) {
-      c.save(); c.scale(sign, 1);
-      const grip = f6 ? [-245, -99, -193, -72, -187, 80, -219, 100, -250, 84, -259, -51] :
-        [-261, -71, -214, -73, -193, -16, -174, 76, -214, 78, -252, 29];
-      polygon(c, grip, gradient(c, -255, 0, -189, 0, '#13171a', '#5a5e60', '#171d22'), dark, 4);
-      line(c, -231, -55, f6 ? -224 : -207, 53, '#ffffff40', 3);
-      c.setLineDash([6, 4]); line(c, -242, -55, f6 ? -235 : -218, 53, accent, 1.5);
-      c.restore();
-    }
-    const panel = f6 ? [-214, -69, -125, -103, 125, -103, 214, -69, 197, 67, 87, h, -89, h, -198, 67] :
-      [-220, -49, -166, -59, -105, -9, 105, -9, 166, -59, 220, -49, 194, 66, 88, h, -88, h, -194, 66];
-    c.save();
-    polygon(c, panel, shade(c, -h, h * 2, '#4d5356', '#1d2226', '#080a0f'), '#04070b', 6);
-    c.clip(); weave(c, -220, -105, 440, 210);
-    c.restore();
-    if (f6) {
-      box(c, -116, -72, 232, 123, 10, '#040608', '#4b5357', 3);
-      box(c, -109, -66, 218, 110, 5, '#0a181e', '#151d25', 2);
-      line(c, 21, -64, 21, 42, '#687475', 2);
-      line(c, -109, 1, 21, 1, '#687475', 2);
-      text(c, 'KM/H', -43, -9, 11, '#b8ccce');
-      text(c, 'RPM', -82, 22, 10, '#67eded');
-      text(c, car.manual ? 'SEQ' : 'AUTO', 65, 30, 11, accent);
-      text(c, car.name, 0, 75, 20, white, 'italic bold');
-    } else {
-      text(c, car.name, 0, 20, 32, accent, 'italic bold');
-    }
-    for (const sign of [-1, 1]) {
-      const row = f6 ? -43 : -20;
-      switchCap(c, sign * 180, row, 12, sign < 0 ? '#e43231' : '#189956');
-      switchCap(c, sign * 144, row + 29, 11, sign < 0 ? '#2e74dc' : '#e8a128');
-      if (f6) switchCap(c, sign * 181, row + 42, 10, '#eeeeec');
-      dial(c, sign * 150, f6 ? 40 : 52, sign < 0 ? '#3d92ec' : accent, sign < 0 ? 6 : 3);
-      screw(c, sign * 91, f6 ? 68 : 25);
-      text(c, sign < 0 ? 'RAD' : 'PIT', sign * 180, row - 23, 10);
-    }
-  }
-
-  function raceDisplay(c, car) {
-    const f6 = car.model === 'formula', { gear, label, speed, rpm, limit, pulse, accent } = car;
-    const ink = pulse > .33 ? white : accent;
-    if (f6) {
-      lampStrip(c, -106, -91, 214, 15, (rpm / limit - .46) * 2, 11);
-      text(c, speed, -44, -39, 49, white);
-      text(c, label, 66, -22, 81, ink);
-      text(c, rpm, -22, 22, 23, '#68f3de');
-    } else {
-      lampStrip(c, -182, 33, 368, 20, (rpm / limit - .43) * 1.85, 10);
-      text(c, speed, -106, 85, 63, white, 'italic bold');
-      text(c, 'KM/H', -103, 124, 13, '#d7e5ef');
-      box(c, -39, 53, 78, 89, 7, pulse > .33 ? '#fe5233' : '#e23120');
-      text(c, label, 0, 99, 80, white);
-      text(c, rpm, 117, 84, 36, white);
-      text(c, 'RPM', 117, 117, 14, '#d7e5ef');
-      text(c, car.manual ? 'SEQ' : 'AUTO', -215, 91, 14, ink);
-      for (let i = 1; i <= 6; ++i) box(c, 192, 46 + (6 - i) * 13, 30, 8, 1, i <= gear ? ink : '#413b40');
-    }
-  }
-
-  function prototype(c, w) {
-    c.save(); c.translate(w * .5, 0);
-    polygon(c, [-w / 2, 65, -298, 104, 0, 83, 298, 104, w / 2, 65, w / 2, 260, -w / 2, 260],
-      shade(c, 65, 115, '#44454b', '#151921', '#06070b'), dark, 4);
-    for (const side of [-1, 1]) {
-      line(c, side * 276, 179, side * w * .5, 234, '#c82d26', 5);
-    }
-    polygon(c, [-337, 203, -255, 32, -142, 17, 142, 17, 255, 32, 337, 203],
-      metal(c, 17, 111), '#0c1016', 5);
-    polygon(c, [-274, 164, -223, 25, 223, 25, 274, 164], '#0a1019', '#1b1e28', 5);
-    for (const x of [-239, 239]) screw(c, x, 146);
-    c.restore();
-  }
-
-  function paddles(c, car) {
-    for (const sign of [-1, 1]) {
-      const pulse = car.paddle === sign ? car.pulse : 0;
-      const x = sign * 267;
-      const y = car.model === 'formula' ? -44 : -28;
-      box(c, x - 24, y - 34 + pulse * 17, 48, 96, 12,
-        pulse > .2 ? car.accent : metal(c, y - 34, 96), '#11151a', 3);
-      text(c, sign > 0 ? '+' : '−', x + sign * 5, y - 2 + pulse * 17, 26, pulse > .2 ? dark : white);
-    }
-  }
-
-  function raster(w, h, resolution, draw) {
-    const canvas = document.createElement('canvas');
-    const scale = Math.min(4096 / w, 4096 / h, Math.max(.45, resolution));
-    canvas.width = Math.ceil(w * scale);
-    canvas.height = Math.ceil(h * scale);
-    const c = canvas.getContext('2d');
-    c.scale(canvas.width / w, canvas.height / h);
-    draw(c);
-    return canvas;
-  }
-
   class StuntExCockpit {
     constructor() {
       this.changed = -Infinity;
@@ -609,7 +423,6 @@
     }
 
     configure(model, manual, count) {
-      this.clearCache();
       this.model = model;
       this.manual = manual;
       this.count = count;
@@ -656,69 +469,6 @@
       this.speed = Math.round(Math.abs(car.kmh || 0));
       this.rpm = Math.round(Math.max(0, car.rpm || 0) / 25) * 25;
       this.rotation = Math.atan((steering || 0) * 4.5) * (this.sequential ? .14 : model === 'rally' ? .32 : .42);
-    }
-
-    get frameKey() {
-      if (this.path || this.pulse) return null;
-      return [this.model, this.manual, this.gear, this.speed, this.rpm, this.rotation.toFixed(4)].join('/');
-    }
-
-    clearCache() {
-      if (!this.layers) return;
-      for (const canvas of Object.values(this.layers)) canvas.width = canvas.height = 1;
-      this.layers = null;
-    }
-
-    prepare(w, resolution) {
-      if (this.layers && this.width === w && this.resolution === resolution) return;
-      this.clearCache();
-      this.width = w;
-      this.resolution = resolution;
-      this.layers = {};
-      if (this.model === 'prototype') this.layers.fascia = raster(w, 260, resolution, c => prototype(c, w));
-      if (this.sequential) {
-        this.layers.wheel = raster(540, 224, resolution, c => {
-          c.translate(270, 112);
-          raceWheel(c, this);
-        });
-      } else this.layers.plate = raster(210, 210, resolution, c => plate(c, this));
-    }
-
-    drawRaceWheel(c, w) {
-      c.translate(w / 2, 0);
-      if (this.model === 'prototype') {
-        raceDisplay(c, this);
-        c.translate(0, 217);
-      } else {
-        polygon(c, [-46, 224, 46, 224, 69, 260, -69, 260],
-          gradient(c, -48, 0, 48, 0, dark, '#4e545e', '#15181b', '#080a0c'), dark, 3);
-        c.translate(0, 146);
-      }
-      c.rotate(this.rotation);
-      paddles(c, this);
-      c.drawImage(this.layers.wheel, -270, -112, 540, 224);
-      if (this.model === 'formula') raceDisplay(c, this);
-    }
-
-    // The external view uses the same mechanism, clock and position. Fitting
-    // it into a separate rectangle keeps the shift animation undistorted.
-    drawShift(c, rect, dpr = 1) {
-      if (!this.car || !rect.w || !rect.h) return;
-      const w = this.sequential ? 600 : 210, h = this.sequential ? 260 : 210;
-      const scale = Math.min(rect.w / w, rect.h / h);
-      this.prepare(744, scale * dpr);
-      c.save();
-      c.translate(rect.x + (rect.w - w * scale) / 2, rect.y + (rect.h - h * scale) / 2);
-      c.scale(scale, scale);
-      c.beginPath(); c.rect(0, 0, w, h); c.clip();
-      if (this.sequential) {
-        if (this.model === 'prototype') c.drawImage(this.layers.fascia, (w - this.width) / 2, 0, this.width, 260);
-        this.drawRaceWheel(c, w);
-      } else {
-        c.drawImage(this.layers.plate, 0, 0, w, h);
-        lever(c, this);
-      }
-      c.restore();
     }
 
     makeMirror() {
@@ -775,7 +525,6 @@
     }
 
     destroy() {
-      this.clearCache();
       if (this.mirror) {
         this.mirror.glass.geometry.dispose();
         this.mirror.glass.material.dispose();

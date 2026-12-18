@@ -644,12 +644,13 @@
     const wheel = new T.Group();
     const shifter = panel.sequential ? null : new T.Group();
     const steering = group(wheel, 'Steering');
+    const selector = shifter ? group(shifter, 'Console') : steering;
     const assembly = new Parts(steering);
     let animate;
     if (panel.sequential) animate = raceWheel(assembly, panel);
     else {
       roadWheel(assembly, panel);
-      const plate = new Parts(group(shifter, 'Console'));
+      const plate = new Parts(selector);
       animate = shiftConsole(plate, panel);
       plate.build();
     }
@@ -659,6 +660,6 @@
       animate(state);
     }
     update(panel);
-    return { wheel, shifter, update };
+    return { wheel, shifter, selector, update };
   };
 })(window);

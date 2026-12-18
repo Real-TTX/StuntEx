@@ -17,8 +17,9 @@ for (const [width, height, safe] of [
 ]) {
   test('driving controls and instruments fit ' + width + '×' + height, () => {
     for (const inside of [false, true]) {
-      for (const manual of [true, false]) {
-        const view = layout({ width, height, safe, touch: true, inside, manual, replay: false, reset: true, racers: 5 });
+      for (const manual of [true, false]) for (const sequential of [false, true]) {
+        const view = layout({ width, height, safe, touch: true, inside, manual, sequential,
+          replay: false, reset: true, racers: 5 });
         const { buttons, deck, roster, times, mirror, map, meter, shift } = view;
         assert.equal(buttons.length, manual ? 10 : 8);
         for (const key of buttons) {
@@ -32,7 +33,7 @@ for (const [width, height, safe] of [
         }
         if (deck) assert.ok(buttons.filter(key => ['left', 'right', 'brake', 'gas', 'up', 'down', 'handbrake'].includes(key.id))
           .every(key => key.y >= deck.y));
-        if (shift) assert.ok(shift.y > height * .54, 'leave chase view clear');
+        if (!inside) assert.ok(shift.w > 0 && shift.h > 0 && shift.y > height * .54, 'leave chase view clear');
       }
     }
   });

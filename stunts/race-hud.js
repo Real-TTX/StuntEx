@@ -8,7 +8,7 @@
 
   // All geometry and input use CSS pixels. Only the backing textures and
   // drawing buffer scale with device resolution, including after rotation.
-  function layout({ width: w, height: h, safe, touch, manual, inside, replay, reset, racers, practice }) {
+  function layout({ width: w, height: h, safe, touch, manual, sequential, inside, replay, reset, racers, practice }) {
     const compact = w < 850 || h < 540;
     const portrait = touch && w < h;
     const inset = compact ? 8 : clamp(w * .014, 14, 26);
@@ -62,10 +62,11 @@
     // Keep the entire silhouette clear in chase view. The selector sits
     // beside the speedometer, even on a short landscape phone.
     const available = room - (driving && !deck ? pad * 4 + 24 : 0);
-    const meterW = Math.min(compact ? 171 : 230, available * .61);
+    const meterW = Math.min(compact ? 171 : 230, available * (sequential ? .54 : .61));
     const meterH = compact ? Math.min(55, h * .166) : 82;
-    const shiftW = Math.min(compact ? 94 : 162, available - meterW - 8);
-    const shiftH = Math.min(shiftW, h * .198);
+    const maxShift = sequential ? (compact ? 138 : 226) : (compact ? 104 : 182);
+    const shiftW = Math.min(maxShift, available - meterW - 8);
+    const shiftH = Math.min(shiftW * (sequential ? .59 : .91), h * .22);
     const start = driving ? (l + r - meterW - shiftW - 8) / 2 : r - meterW - shiftW - 8;
     const meter = !inside ? box(start, bottom - meterH, meterW, meterH) : null;
     const shift = meter ? box(meter.x + meter.w + 8, bottom - shiftH, shiftW, shiftH) : null;
@@ -231,7 +232,7 @@
       if (this.previous !== key) {
         this.previous = key;
         this.slots = layout({ width: this.width, height: this.height, safe: this.safe, touch: this.mobile,
-          inside, replay, reset, manual, racers: order.length, practice });
+          inside, replay, reset, manual, sequential: this.cockpit.sequential, racers: order.length, practice });
         this.touch.layout(menu.open ? [] : this.slots.buttons);
         for (const rect of this.slots.buttons) {
           const el = document.getElementById(rect.id === 'reset' ? 'reset-car' : rect.id);
@@ -291,8 +292,8 @@
       });
     }
     speed(data) {
-      const { compact, meter, shift } = this.slots;
-      const { kmh, gear, rpm, model, view, manual } = data;
+      const { compact, meter } = this.slots;
+      const { kmh, gear, rpm, model, view } = data;
       this.tile('speed', meter, [kmh, gear, rpm, view].join('/'), (c,w,h) => {
         face(c, w, h);
         if (w < 144 || h < 52) {
@@ -314,9 +315,6 @@
           label(c, view, w - 10, h - 12, 11, grey, 'right');
         }
       });
-      if (this.cockpit.shifting || (manual && !compact)) {
-        this.tile('selector', shift, this.cockpit.frameKey, (c,w,h,dpr) => this.cockpit.drawShift(c, box(0,0,w,h), dpr));
-      }
     }
     draw(data) {
       const { compact, deck, map, mirror, buttons, bannerY } = this.slots;

@@ -32,6 +32,7 @@
       renderer.setPixelRatio(dpr);
       renderer.setSize(width, height, false);
     }
+    if (camera.view?.enabled) camera.clearViewOffset();
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     const css = getComputedStyle(document.documentElement);
@@ -563,8 +564,18 @@
       world.followCamera(camera);
       if (!menu.open) audio.update(game.car);
       const mirror = display.prepare(data);
+      // On phones the instruments share the centre of the screen with the
+      // car. Reserve their space even between shifts so the view stays still.
+      const { width, height, slots } = display;
+      const lift = display.mobile && game.view === 'chase' && slots.shift
+        ? Math.max(0, Math.round(height * .78 - slots.shift.y)) : 0;
+      if (lift) {
+        if (!camera.view?.enabled || camera.view.offsetY !== lift)
+          camera.setViewOffset(width, height, 0, lift, width, height);
+      } else if (camera.view?.enabled) camera.clearViewOffset();
       renderer.render(world.scene, camera);
       if (data.inside) cabin.render(renderer, world, camera, now, display);
+      else cabin.renderShift(renderer, display);
       if (mirror) {
         const sx = bufferSide ? bufferSide / display.width : 1;
         const sy = bufferSide ? bufferSide / display.height : 1;

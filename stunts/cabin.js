@@ -246,8 +246,64 @@
       this.lastMirror = now;
     }
 
+    // Both perspectives use the same live parts, including the moving
+    // selector, the hinged paddles and the telemetry on the race wheels.
+    // Only the mount changes. All transforms in the mechanism stay local.
+    mountSelector(parent) {
+      const { selector, shifter, wheel } = this.controls;
+      const mount = parent || shifter || wheel;
+      if (selector.parent !== mount) mount.add(selector);
+    }
+
+    makeInset() {
+      const scene = new T.Scene();
+      const camera = new T.PerspectiveCamera(25, 1, .05, 2);
+      const key = new T.DirectionalLight(0xffeed9, .74);
+      const rim = new T.DirectionalLight(0xadcff5, .47);
+      key.position.set(-.65, .81, .55);
+      rim.position.set(1, .4, -.35);
+      scene.add(new T.HemisphereLight(0xfff9f1, 0x9cadbe, .79), key, rim);
+      // Look across the gate from the driver's side. Keep the steering
+      // display almost face-on so both paddles can clear the grips.
+      if (this.panel.sequential) camera.position.set(-.09, -.12, .74);
+      else camera.position.set(-.105, -.254, .416);
+      camera.lookAt(0, 0, 0);
+      this.inset = { scene, camera };
+    }
+
+    renderShift(renderer, display) {
+      const { shift, compact } = display.slots;
+      if (!shift || shift.w <= 0 || shift.h <= 0) return;
+      if (!this.panel.shifting && (!this.panel.manual || compact)) return;
+      if (!this.scene) this.build();
+      if (!this.inset) this.makeInset();
+      const { scene, camera } = this.inset;
+      this.mountSelector(scene);
+      this.controls.update(this.panel);
+      if (this.inset.slot !== shift) {
+        this.inset.slot = shift;
+        const race = this.panel.sequential;
+        const span = Math.max(race ? .238 : .182, (race ? .436 : .203) * shift.h / shift.w);
+        camera.fov = 2 * Math.atan(span / (2 * camera.position.length())) * 180 / Math.PI;
+        // Extend the small view to the entire CSS viewport. This also handles
+        // WebKit's square drawing buffer without changing the renderer size.
+        camera.setViewOffset(shift.w, shift.h, -shift.x, -shift.y, display.width, display.height);
+      }
+      const clear = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate;
+      try {
+        renderer.autoClear = false;
+        renderer.shadowMap.autoUpdate = false;
+        renderer.clearDepth();
+        renderer.render(scene, camera);
+      } finally {
+        renderer.autoClear = clear;
+        renderer.shadowMap.autoUpdate = shadows;
+      }
+    }
+
     render(renderer, world, camera, now, display) {
       if (!this.scene) this.build();
+      this.mountSelector();
       this.fit(display);
       const { car, rotation, speed, model } = this.panel;
       this.controls.update(this.panel);
@@ -277,6 +333,8 @@
 
     destroy() {
       if (!this.scene) return;
+      this.mountSelector();
+      this.inset = null;
       const resources = new Set();
       this.scene.traverse(obj => {
         if (!obj.isMesh) return;
