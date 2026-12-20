@@ -7,6 +7,33 @@ require('../stunts/free-track.js');
 require('../stunts/track-editor-data.js');
 const editor = globalThis.StuntExCustomTrack;
 
+test('steel deck and asphalt textures stay aligned with the road on built-in and custom stunts', () => {
+  const design = editor.stuntTemplate();
+  const full = editor.build(design);
+  for (const p of design.points) if (p.stunt !== 'jump') delete p.stunt;
+  for (const course of [StuntExTracks.hochofen, full, editor.build(design)]) {
+    let asphalt = 0, deck = 0;
+    for (const item of course.layout.place.filter(p => p.kind === 'track')) {
+      const { roadUV, prims } = course.shapes[item.shape];
+      assert.equal(roadUV.length, prims.length * 12);
+      assert.ok(roadUV.every(Number.isFinite));
+      for (let i = 0; i < roadUV.length; i += 12) {
+        const u = roadUV[i], right = roadUV[i + 2];
+        if (right === u) continue; // side walls
+        assert.ok(u >= 0 && u < right && right <= 1);
+        assert.ok(roadUV[i + 5] > roadUV[i + 1]);
+        if (u >= .5) ++deck;
+        else { assert.ok(right <= .5); ++asphalt; }
+      }
+    }
+    assert.ok(deck > 0 && asphalt > 0);
+    for (const item of course.layout.place.filter(p => /^(steel-|ski-jumps)/.test(p.shape))) {
+      assert.equal(item.kind, 'fence');
+      assert.ok(course.shapes[item.shape].verts.every(v => v.every(Number.isFinite)));
+    }
+  }
+});
+
 test('editor measures the usable straight between corners and identifies each stunt layout', () => {
   const design = editor.stuntTemplate();
   const full = editor.build(design);

@@ -51,6 +51,26 @@ test('independent thumbs slide through neutral and switch pedals without lifting
   assert.deepEqual(touch.state(), idle);
 });
 
+test('touching near the inner edge starts gently and the centre gap accepts swipes', () => {
+  const { touch, send } = controller();
+  send('pointerdown', 1, 58);
+  const partial = touch.state().steer;
+  assert.ok(partial < 0 && partial > -.2);
+  send('pointermove', 1, 52);
+  assert.ok(Math.abs(touch.state().steer - partial) < .3);
+  send('pointermove', 1, 58);
+  assert.equal(touch.state().steer, partial);
+  send('pointerup', 1, 58);
+  send('pointerdown', 1, 65);
+  assert.deepEqual(touch.state(), idle);
+  send('pointermove', 1, 72);
+  assert.equal(touch.state().steer, -partial);
+  send('pointermove', 1, 95);
+  assert.equal(touch.state().steer, 1);
+  send('pointerup', 1, 95);
+  assert.deepEqual(touch.state(), idle);
+});
+
 test('two fingers on one pedal remain independent even if a contact is interrupted', () => {
   const { send, touch, win } = controller();
   send('pointerdown', 1, 320);

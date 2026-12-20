@@ -2,17 +2,19 @@
 
 (() => {
   // A repeatable patch of aggregate. Mipmaps filter the fine grain towards the horizon.
-  function surfaceTexture(gravel, worn = false, concrete = false) {
-    const side = worn ? 768 : 256;
+  function surfaceTexture(gravel, worn = false, concrete = false, deck = false) {
+    const side = worn ? 1024 : 256;
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = side;
+    canvas.width = deck ? side * 2 : side;
+    canvas.height = side;
     const context = canvas.getContext('2d');
     const patch = context.createImageData(side, side);
     let seed = gravel ? 907 : 149;
     const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     for (let i = 0; i < patch.data.length; i += 4) {
       const shade = Math.round(193 + random() * 61);
-      patch.data.set([shade, shade, shade, 255], i);
+      patch.data[i] = patch.data[i+1] = patch.data[i+2] = shade;
+      patch.data[i+3] = 255;
     }
     context.putImageData(patch, 0, 0);
     if (concrete) {
@@ -37,7 +39,7 @@
     }
     if (worn) {
       // Wear follows the local road direction, including turns and banked corners.
-      for (let i = 0; i < 1800; i++) {
+      for (let i = 0; i < 2400; i++) {
         const col = random() * side;
         context.fillStyle = random() > .5 ? '#31374011' : '#f9f4d810';
         context.fillRect(col, random() * side, random() * 2.5, 6 + random() * 68);
@@ -56,6 +58,83 @@
         context.fillRect(seam * side, 0, 2.5, side);
         context.fillStyle = '#fff7dc20';
         context.fillRect(seam * side + 3, 0, 1, side);
+      }
+      // Short overlapping tyre tracks and small chips on the edge paint.
+      // Keep the centre line unobstructed when viewed at a grazing angle.
+      for (let i = 0; i < 38; ++i) {
+        const x = 186 + random() * 650, y = random() * side;
+        const run = 40 + random() * 285, drift = (random() - .5) * 21;
+        context.strokeStyle = '#13162315';
+        for (let j = 0; j < 5; j++) {
+          const lane = x + j * 2.8;
+          context.lineWidth = 1 + random() * 1.8;
+          context.beginPath();
+          context.moveTo(lane, y);
+          context.lineTo(lane + drift, y + run);
+          context.stroke();
+        }
+      }
+      for (let i = 0; i < 880; i++) {
+        context.fillStyle = '#15182632';
+        context.fillRect((random() > .5 ? 63 : 946) + 15 * random(), side * random(), 1 + random() * 2, 1 + random() * 5);
+      }
+      // The second half of the same atlas is reserved for the steel decks.
+      // Share the base wear without changing the number of road draw calls.
+      if (deck) context.drawImage(canvas, 0, 0, side, side, side, 0, side, side);
+      for (const sign of [-1, 1]) {
+        context.save();
+        context.translate(sign < 0 ? side : 0, 0);
+        context.scale(sign, 1);
+        const fill = (x, y, w, h, color) => {
+          context.fillStyle = color;
+          context.fillRect(x, y, w, h);
+        };
+        // The narrow edge drain sits outside the solid white line.
+        fill(2, 0, 9, side, '#17162281');
+        fill(11, 0, 2, side, '#fff5db52');
+        fill(58, 0, 5, side, '#161b2755');
+        for (let y = 0; y < side; y += 64) {
+          fill(0, y, 64, 2, '#0f14207e');
+          fill(0, y+2, 64, 1, '#fff8d859');
+          for (let i = 0; i < 6; i++) fill(2, y + i*10 + 3, 9, 4, '#130f1ab0');
+        }
+        context.restore();
+      }
+      if (deck) {
+        context.translate(side, 0);
+        const strip = (x, y, w, h, color) => {
+          context.fillStyle = color;
+          context.fillRect(x, y, w, h);
+        };
+        // Each three-metre plate has a recessed expansion joint, staggered
+        // anti-slip ribs on its shoulders and two bolted edge channels.
+        for (let y = 0; y < side; y += 128) {
+          strip(0, y, side, 3, '#0c111fab');
+          strip(0, y+3, side, 2, '#ffffed80');
+          strip(80, y+5, 864, 10, '#10172522');
+          for (const x of [133, 891]) {
+            strip(x-8, y, 16, 128, '#161b2b98');
+            strip(x+7, y, 2, 128, '#f4e3c88a');
+            for (const offset of [14, 115]) {
+              strip(x-4, y+offset-3, 8, 8, '#090b14');
+              strip(x-3, y+offset-3, 6, 6, '#dedbcd');
+              strip(x-2, y+offset-1, 4, 2, '#616673');
+            }
+          }
+          for (const x of [81, 904]) {
+            strip(x, y, 39, 128, '#353e5359');
+            for (let j = 9; j < 126; j += 12) {
+              strip(x, y+j, 39, 4, '#0c1422aa');
+              strip(x, y+j+4, 39, 2, '#e8edeb75');
+            }
+          }
+          for (const x of [0, 960]) {
+            strip(x, y, 64, 128, '#19162840');
+            strip(x+4, y+8, 56, 110, '#15152244');
+            strip(x+10, y+13, 44, 99, '#fff1cb55');
+            for (let j = 0; j < 4; j++) strip(x+12, y+21+j*24, 40, 4, '#16172888');
+          }
+        }
       }
     }
     const texture = new THREE.CanvasTexture(canvas);
@@ -262,6 +341,58 @@
     marks.position.set(x, .033, z);
     return marks;
   }
+  // All mill stacks share one transparent mesh. The billboards expand and
+  // drift downwind in world space, including when the camera rolls over.
+  function millSteam(vents) {
+    const positions = [], uv = [], phases = [], indices = [];
+    for (const [i, vent] of vents.entries()) {
+      for (let k = 0; k < 13; ++k) {
+        const n = positions.length / 3;
+        for (const [u, v] of [[-1,-1], [1,-1], [1,1], [-1,1]]) {
+          positions.push(vent.x, vent.y, vent.z);
+          uv.push(u,v);
+          phases.push(i * .753 + k / 13);
+        }
+        indices.push(n,n+1,n+2, n,n+2,n+3);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setAttribute('phase', new THREE.Float32BufferAttribute(phases, 1));
+    geometry.setIndex(indices);
+    geometry.computeBoundingSphere();
+    geometry.boundingSphere.radius += 90;
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { seconds: { value: 0 } },
+      vertexShader: `
+        uniform float seconds;
+        attribute float phase;
+        varying vec2 offset;
+        varying float opacity;
+        void main() {
+          float age = fract(phase + seconds / 10.);
+          vec3 center = position + vec3(49. * age * age, 36. * age, 9. * age);
+          center.z += age * 3. * sin(phase * 27. + age * 9.);
+          vec4 eye = modelViewMatrix * vec4(center, 1.);
+          eye.xy += uv * (3.4 + age * 14.);
+          gl_Position = projectionMatrix * eye;
+          offset = uv;
+          opacity = .32 * smoothstep(0., .08, age) * (1. - age)
+                  * (1. - smoothstep(250., 870., -eye.z));
+        }`,
+      fragmentShader: `
+        varying vec2 offset;
+        varying float opacity;
+        void main() {
+          float density = 1. - smoothstep(.04, 1., dot(offset, offset));
+          gl_FragColor = vec4(.93, .78, .68, opacity * density);
+        }`
+    });
+    return new THREE.Mesh(geometry, material);
+  }
+
   window.StuntExWorld = class StuntExWorld extends StuntsWorld {
     constructor(assets, renderer) {
       super(assets, renderer);
@@ -275,8 +406,8 @@
       this.sun.shadow.mapSize.set(1024, 1024);
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      const asphalt = surfaceTexture(false, !!assets.shapes['asphalt-0']?.roadUV);
-      this.foundry = assets.track.id === 'hochofen' || !!assets.track.stunts?.length;
+      this.foundry = !!(assets.track.stunts?.length || assets.track.layout.jumps?.length);
+      const asphalt = surfaceTexture(false, !!assets.shapes['asphalt-0']?.roadUV, false, this.foundry);
       this.gravel = assets.track.id === 'nordkap' ? waterTexture() : surfaceTexture(true,false,this.foundry);
       const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       asphalt.anisotropy = this.gravel.anisotropy = anisotropy;
@@ -337,10 +468,16 @@
       this.animated = [];
       this.elapsed = 0;
       this.lastFrame = performance.now();
+      const vents = [];
       let n = 0;
       for (const p of layout.place) {
         if (!this.A.shapes[p.shape]) continue;
         const group = this.track.children[n++];
+        if (this.A.shapes[p.shape].vents) {
+          group.updateWorldMatrix(true, false);
+          for (const point of this.A.shapes[p.shape].vents)
+            vents.push(new THREE.Vector3(...point).applyMatrix4(group.matrixWorld));
+        }
         if (p.shape === 'rock-gallery') this.gallery = group;
         if (p.shape === 'wind-rotor') {
           const phase = n * 1.45;
@@ -376,6 +513,11 @@
         }
         mesh.material = this.asphalt;
         mesh.castShadow = false;
+      }
+      if (vents.length) {
+        const steam = millSteam(vents);
+        this.scene.add(steam);
+        this.animated.push(t => { steam.material.uniforms.seconds.value = t; });
       }
       const ground = this.track.children.find(child => child.userData.ground);
       this.gravel.repeat.setScalar(400000 * this.scale / (coast ? 42 : foundry ? 9 : 4));

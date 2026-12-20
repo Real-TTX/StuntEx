@@ -123,29 +123,38 @@
       return [p.x + side * p.dz, h, p.z - side * p.dx];
     };
     const runway = id === 'flugfeld', pass = id === 'sonnenpass', coast = id === 'nordkap';
-    const viaduct = pass || coast || id === 'hochofen' || id === 'stuntpark';
+    const stuntPark = id === 'hochofen' || id === 'stuntpark';
+    const viaduct = pass || coast || stuntPark;
     const asphalt = runway ? '#515963' : pass ? '#4a5361' : coast ? '#484e59' : '#485260';
     const shoulder = runway ? '#bcbba7' : pass ? '#8b9484' : coast ? '#99b1bc' : '#bfa17e';
     const paint = runway ? '#f2b633' : '#f7ecdb';
-    let quad;
+    let quad, metres = 0;
     points.forEach((p, i) => {
       // Split at intervals for the geometry cache and trackside TV camera positions.
       if (i % 12 === 0) quad = section('asphalt-' + i, p, 'track');
       const next = points[(i + 1) % points.length];
+      // Stunt samples are much closer together than ordinary straights.
+      // Unwrap by distance to keep the size of the tread and joints constant.
+      const end = metres + Math.hypot(next.x - p.x, next.h - p.h, next.z - p.z);
+      const deck = p.frame || p.jump;
+      const u = offset => ((deck ? 1 : 0) + .5 + offset / 16) / (stuntPark ? 2 : 1);
+      const v0 = metres / 24, v1 = end / 24;
+      metres = end;
       const band = (left, right, color) =>
         quad(surface(p, left), surface(p, right), surface(next, right), surface(next, left), color,
-          [.5 + left / 16, .5 + right / 16, i / 12, (i + 1) / 12]);
+          [u(left), u(right), v0, v1]);
       if (i === 0) {
         for (let j = 0; j < 12; j++) band(-halfWidth + j * 16 / 12, -halfWidth + (j + 1) * 16 / 12, j % 2 ? '#20272f' : '#f6efdb');
       } else {
-        const kerb = p.frame || p.jump ? (i % 6 < 3 ? '#ffb315' : '#1c2028') :
+        const accent = p.section?.kind === 'roll' ? '#3ad5f0' : '#ffb315';
+        const kerb = deck ? (i % 6 < 3 ? accent : '#1c2028') :
           p.curve ? (i % 4 < 2 ? '#f6ead3' : '#e24531') : shoulder;
         band(-8, -7, kerb);
-        band(-7, -6.8, '#f2e7d4');
+        band(-7, -6.8, deck ? accent : '#f2e7d4');
         band(-6.8, -.10, asphalt);
         band(-.10, .10, i % 4 === 0 ? paint : asphalt);
         band(.10, 6.8, asphalt);
-        band(6.8, 7, '#f2e7d4');
+        band(6.8, 7, deck ? accent : '#f2e7d4');
         band(7, 8, kerb);
       }
       if (p.frame || next.frame) {

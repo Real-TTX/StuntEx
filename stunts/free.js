@@ -463,7 +463,7 @@
     if (manual && !menu.open && (game.mode === 'drive' || game.mode === 'countdown')) game.car.shift(direction);
   }, action => {
     if (!menu.open) byId(action === 'reset' ? 'reset-car' : action).click();
-  });
+  }, at => game.recordSteer(at));
   game.touch = touch;
   const display = new StuntExHud(renderer, cockpit, touch);
   resize();
@@ -472,6 +472,7 @@
   window.addEventListener('resize', resize);
   window.visualViewport?.addEventListener('resize', resize);
   byId('shift-help').hidden = !manual;
+  if (!manual) byId('steer-help').textContent = '← → · A D';
   byId('reverse-help').textContent = manual ? 'Im Stand über N in R' : 'Bremse halten';
   if (mobile) {
     const shortcuts = ['Pedal rechts halten', 'Tippen oder ziehen', 'Plus / Minus', 'Über den Pedalen', 'Kamerasymbol', 'Über Pause', 'Pausensymbol'];
@@ -485,12 +486,12 @@
     flash(game.practiceStart.name + ' · Geradeaus Gas geben · ' +
       (matchMedia('(any-pointer: coarse)').matches ? 'Pause → Wiederholen' : 'R zum Wiederholen'));
   } else if (!mobile && innerWidth > 680) {
-    flash(manual ? '↑ Gas · ← → Lenken · A / Z oder + / − Schalten' : '↑ Gas · ↓ Bremse · ← → Lenken');
+    flash(manual ? '↑ Gas · ← → Lenken · A / Z oder + / − Schalten' : 'Pfeiltasten oder W A S D zum Fahren');
   }
 
   function clearInput() {
     touch.clear();
-    game.keys.clear();
+    game.clearKeys();
   }
   function help(show) {
     byId('help').setAttribute('aria-expanded', String(show));
@@ -584,7 +585,7 @@
     last = now;
     if (!menu.open || dirty) {
       dirty = false;
-      if (!menu.open) game.update(dt);
+      if (!menu.open) game.update(dt, now);
       game.present(camera, menu.open ? 0 : dt);
       world.followCamera(camera);
       if (!menu.open) audio.update(game.car);

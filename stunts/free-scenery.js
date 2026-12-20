@@ -303,6 +303,46 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
       place('sailboat', x + u, z + v, a);
     }
 
+    // Fishing cutters shelter in the inlet behind the line of channel buoys.
+    const cutter = model('fishing-cutter');
+    const blue = '#1e506b', wood = '#c0915a';
+    const hull = [[-10,2.22,2.33],[-6,3.38,2.14],[4,3.3,2.34],[9,1.96,2.8],[11,0,3.58]];
+    for (let k=1; k<hull.length; k++) {
+      const [a,b,h] = hull[k-1], [c,d,r] = hull[k];
+      for (const s of [-1,1]) {
+        cutter.face([[a,-.25,s*b*.61],[c,-.25,s*d*.61],[c,r,s*d],[a,h,s*b]],blue);
+        cutter.face([[a,h,s*b],[c,r,s*d],[c,r+.35,s*d],[a,h+.35,s*b]],ivory);
+      }
+      const deck = [[a,h,-b],[a,h,b],[c,r,d]];
+      if (d) deck.push([c,r,-d]);
+      cutter.face(deck,wood);
+    }
+    cutter.box(-10,0,0,.15,2.54,4.52,blue);
+    cutter.box(2,2,0,6.35,1.78,4.51,ivory);
+    cutter.box(2,3.78,0,6.2,1.56,4.33,'#364a5c');
+    cutter.box(2,5.34,0,7,.37,4.78,red);
+    cutter.column(-4.52,2,0,.19,.09,10.64,ivory);
+    cutter.box(-4.52,10,0,.25,.25,8,red);
+    for (const s of [-1,1]) {
+      for (const dx of [0,2,4]) cutter.box(dx,3.78,2.2*s,.16,1.56,.19,ivory);
+      cutter.face([[-8,2.4,s*2.52],[-7.88,2.4,s*2.52],[-4.45,10,s*4],[-4.57,10,s*4]],dark);
+    }
+    cutter.box(2,5.71,0,.1,2.16,.11,blue);
+    cutter.box(2,7.87,0,2.41,.4,.7,ivory);
+    place('fishing-cutter', x-36,z+377,168);
+    place('fishing-cutter', x+167,z+440,-65);
+    const channel = model('channel-marks');
+    for (const [u,v,s] of [[-22,198,1],[-19,336,1],[-18,410,1],[23,420,-1],
+      [98,505,1],[98,458,-1],[177,505,1],[177,458,-1],[139,311,1],[198,285,-1]]) {
+      const paint = s>0 ? red : '#1c977c';
+      channel.column(u,-.28,v,1.92,1.52,1.22,paint);
+      channel.column(u,.94,v,1.52,.62,.47,ivory);
+      channel.column(u,1.41,v,.62,.34,2.4,paint);
+      channel.column(u,3.81,v,.55,.55,.57,lamp,6);
+      channel.column(u,4.38,v,.82,0,.87,paint,6);
+    }
+    place('channel-marks',x,z);
+
     // Open-sided gallery on the first viaduct. Make the roof and ocean-facing columns
     // a separate mesh so spectator cameras outside can see through the structure.
     const gallery = model('rock-gallery');
@@ -409,6 +449,24 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
     place('windsock', x + 176, z + 279);
     place('windsock', x + 97, z + 409);
 
+    // Paired approach-light bars count down to the banked runway turn.
+    const approachLights = model('approach-lights');
+    for (const sign of [-1,1]) {
+      for (let i=0; i<10; i++) {
+        const u = sign*13.9, v = 296+i*8.6;
+        approachLights.box(u,0,v,.24,1.48,.24,accent);
+        approachLights.box(u,1.48,v,3.52,.46,.39,dark);
+        for (let k=-2; k<=2; k++) {
+          approachLights.box(u+.69*k,1.54,v,.52,.33,.52,i>=7 ? '#ff3922' : '#fff3ba');
+        }
+      }
+      // The service apron meets the hangar doors and the taxiway centre line.
+      const u = sign*17.82;
+      approachLights.box(u,-.19,173,18.3,.18,188,'#999188');
+      for (let i=0; i<18; i++) approachLights.box(u,-.01,85+10*i,.29,.035,5,'#ffb32f');
+    }
+    place('approach-lights',x,z);
+
     // The rotors share one geometry. Their local origin is the centre of the hub.
     const mast = model('wind-mast'), rotor = model('wind-rotor');
     mast.column(0,0,0,2.1,1.12,49,ivory);
@@ -441,6 +499,45 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
     formations.forEach(([dx, dz], i) => place(i%2 ? 'sandstone-bluff' : 'sandstone-stack', x + dx, z + dz, i * 137));
 
     if (!pass) {
+      // The dry washes cut right through two sandstone fins, keeping a window
+      // on the canyon backdrop at the ends of the long straights.
+      const arch = model('sandstone-arch');
+      const beds = [[0,14,34],[6,14.4,29],[10,14,27],[11,14,28],[19,12,25],
+        [24,8,24],[27,0,23],[29,0,21],[30,0,21.6],[34,0,19]];
+      for (const s of [-1,1]) {
+        const rings = beds.map(([y,inside,outside],i) => {
+          const v = 7 + 4*(1-y/34) + Math.cos(i*.8);
+          const dx = y*.14;
+          return [[dx+s*inside,y,-v*.6],[dx+s*inside,y,v*.83],
+            [dx+s*(outside*.71+inside*.29),y,v],[dx+s*outside,y,v*.51],
+            [dx+s*outside,y,-v*.71],[dx+s*(outside*.78+inside*.22),y,-v]];
+        });
+        for (let k=1; k<rings.length; ++k) {
+          const rock = k===3 || k===8 ? [235,178,117] : k===2 || k===7 ? [156,79,49] : [192,106,65];
+          for (let i=0; i<6; i++) {
+            if (!i && k>6) continue;
+            const j=(i+1)%6, a=rings[k-1], b=rings[k];
+            arch.face([a[i],a[j],b[j],b[i]],tint(rock,i===0 ? .72 : .94+.12*Math.sin(i+s)));
+          }
+        }
+        arch.face(rings.at(-1),'#edb987');
+      }
+      place('sandstone-arch',x+18,z+323,43);
+      place('sandstone-arch',x+276,z+149,-253);
+
+      const cactus = model('saguaro');
+      cactus.column(0,0,0,.39,.31,5.84,'#5e8053',6);
+      cactus.column(0,5.84,0,.31,0,.28,'#95a45b',6);
+      for (const s of [-1,1]) {
+        const y = s>0 ? 1.8 : 2.77;
+        cactus.box(.64*s,y,0,1.31,.45,.43,'#54744c');
+        cactus.column(s*1.13,y,0,.26,.23,2.4,'#75944d',6);
+        cactus.column(s*1.13,y+2.4,0,.23,0,.24,'#9baf60',6);
+      }
+      for (const [u,v] of [[15,103],[19,108],[-16,145],[22,178],[24,195],[-17,221],[85,244],[158,285],
+        [191,192],[231,147],[185,117],[236,29],[176,-18],[127,-69],[56,-29]]) {
+        place('saguaro',x+u,z+v,(u+v)*13);
+      }
       const balloon = model('balloon');
       balloon.box(0,0,0,2.8,2,2.8,'#87512b');
       balloon.box(0,1.75,0,3.14,.42,3.14,'#dcab63');
@@ -474,10 +571,69 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
     for (const dx of [-.73, .73]) {
       barriers.face([position(dx-.06,0),position(dx+.06,0),position(dx+.06,1.12),position(dx-.06,1.12)], dark);
     }
-    barriers.face([position(-1.28,1.12),position(1.28,1.12),position(1.28,2.93),position(-1.28,2.93)], '#ffc353');
+    barriers.face([position(-1.36,1.04),position(1.36,1.04),position(1.36,3.01),position(-1.36,3.01)], dark);
+    const rim = (dx, h) => at(p, side + dx, h, -.035);
+    barriers.face([rim(-1.28,1.12),rim(1.28,1.12),rim(1.28,2.93),rim(-1.28,2.93)], '#ffc353');
     for (const dir of [-1, 1]) {
-      const arrow = (dx, h) => at(p, side + sign * dx, h, -.04);
+      const arrow = (dx, h) => at(p, side + sign * dx, h, -.07);
       barriers.face([arrow(-.78,2.02+dir*.74),arrow(0,2.02+dir*.74),arrow(.86,2.02),arrow(.07,2.02)], dark);
+    }
+  }
+  // Measure backwards along each approach. The early board is omitted on
+  // short straights and in the landing zone, where the ramp has its own lights.
+  const boards = model('braking-boards');
+  function brakingBoard(p, side, metres) {
+    const corner = (dx, y, depth) => at(p, 10.1 * side + dx, y, depth);
+    const panel = (left, y, w, h, depth, color) => boards.face([
+      corner(left,y,depth), corner(left+w,y,depth), corner(left+w,y+h,depth), corner(left,y+h,depth)
+    ], color);
+    if (p.h > .15) {
+      // Cantilevered bracket clamped to the edge of the elevated road.
+      panel(side * -2-.1,-.54,.2,.97,.09,dark);
+      panel(side < 0 ? -1.31 : -2.1,.28,3.41,.2,.08,dark);
+      boards.face([corner(-side*2.1,-.54,.1),corner(-side*2.1,-.33,.1),
+        corner(side*.67,.46,.1),corner(side*.67,.26,.1)],dark);
+    }
+    for (const foot of [-1, 1]) {
+      const base = p.h > .15 ? .35 : -.36;
+      const [a,b,c] = corner(foot, base, .1);
+      boards.box(a,b,c,.15,1.4-base,.15,dark);
+    }
+    panel(-1.65,1.1,3.3,1.95,0,dark);
+    panel(-1.58,1.17,3.16,1.81,-.035,ivory);
+    panel(-1.58,1.17,3.16,.22,-.07,metres === 50 ? '#de3929' : accent);
+    const digits = String(metres);
+    for (let i=0; i<digits.length; i++) {
+      const a = (i - digits.length/2) * .94 + .08;
+      const bar = (u, h, width, height) => panel(a+u,1.53+h,width,height,-.07,dark);
+      if (digits[i] === '1') {
+        bar(.35,.99,.43,.24);
+        bar(.54,0,.24,.99);
+      } else {
+        const five = digits[i] === '5';
+        bar(0,1.01,.78,.22);
+        bar(0,0,.78,.22);
+        bar(0,five ? .51 : .22,.22,five ? .5 : .79);
+        bar(.56,.22,.22,five ? .51 : .79);
+        if (five) bar(.22,.51,.34,.22);
+      }
+    }
+  }
+  const exits = points.filter((p,i) => p.jump === 11 || (p.frame && !points[i+1]?.frame));
+  function approach(i, turn) {
+    let length = 0, target = 50;
+    for (let j=i-1; j>=0 && target<=100; --j) {
+      const p = points[j], q = points[j+1];
+      if (p.curve || p.frame || p.jump) break;
+      const span = Math.hypot(q.x-p.x, q.z-p.z, q.h-p.h);
+      if (length + span >= target) {
+        const t = (target-length)/span;
+        const mark = { ...p, x:q.x+(p.x-q.x)*t, h:q.h+(p.h-q.h)*t, z:q.z+(p.z-q.z)*t };
+        const clear = exits.every(s => Math.hypot(s.x-mark.x,s.z-mark.z) > (s.jump ? 65 : 15));
+        if (clear) brakingBoard(mark, -turn, target);
+        target += 50;
+      }
+      length += span;
     }
   }
   points.forEach((p, i) => {
@@ -485,6 +641,7 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
     // The stunts have their own frames and edge rails. The flat grid and
     // ordinary turns can still share this circuit furniture.
     if (p.frame || q.frame || p.jump || q.jump) return;
+    if (p.curve && !points.at(i-1).curve) approach(i,p.curve);
     const elevation = p.h - 8 * Math.abs(p.bank);
     if ((pass || coast) && elevation > 1 && i % 6 === 0) {
       barriers.box(p.x-x, 0, p.z-z, 2.45, elevation-.6, 2.45, '#a39280', '#827261');
@@ -512,6 +669,7 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
   });
 
   place('track-furniture', x, z);
+  place('braking-boards', x, z);
   if (pass) {
     // Both cable cars cross above the viaduct on separate parallel cables.
     const cable = model('cableway'), cabin = model('cabin');
@@ -528,6 +686,35 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
     for (let k = -2; k <= 2; k++) cabin.box(k * 1.88,-3.91,0,.145,2.31,3.71,'#ec6a49');
     place('cableway', x, z + 260);
     for (const v of [-5,5]) place('cabin', x, z + 260 + v, 0, 42);
+
+    // Gabled timber lodges below the pass and along the fast valley return.
+    const lodge = model('lodge'), timber = '#744537', trim = '#b14b32';
+    lodge.box(0,0,0,17,4.2,12,'#b3a496','#887a70');
+    lodge.box(0,4.2,0,17,5.6,12,ivory,'#eee0ca');
+    for (const s of [-1,1]) {
+      const gable = s*6;
+      const facade = (u,y,w,h,depth,color) => {
+        const v = gable+s*depth;
+        lodge.face([[u-w/2,y,v],[u+w/2,y,v],[u+w/2,y+h,v],[u-w/2,y+h,v]],color);
+      };
+      lodge.face([[-8.5,9.8,gable],[8.5,9.8,gable],[0,14.4,gable]],timber);
+      lodge.face([[0,14.4,-7.7],[s*10.4,8.85,-7.7],[s*10.4,8.85,7.7],[0,14.4,7.7]], '#47474f');
+      lodge.box(0,4.2,s*6.86,17.4,.51,2.4,timber);
+      lodge.box(0,6.12,s*7.9,17.32,.21,.23,trim);
+      lodge.box(0,9.35,s*6.1,17.2,.46,.32,timber);
+      for (let i=-5; i<=5; i++) lodge.box(i*1.67,4.71,s*7.9,.2,1.41,.2,timber);
+      for (let i=-2; i<=2; i++) {
+        const u = i*3.23;
+        facade(u,5.87,1.47,2.27,.1,'#335366');
+        facade(u,5.87,.11,2.27,.16,ivory);
+        facade(u,.03,1.77,3.39,.11,timber);
+        for (const dx of [-1.12,1.12]) facade(u+dx,5.87,.59,2.27,.15,trim);
+      }
+    }
+    lodge.box(-4,11.38,.8,1.4,4.9,1.36,'#a39087');
+    lodge.box(-4,16.28,.8,1.85,.32,1.84,dark);
+    const lodges = [[34,122,165],[35,152,188],[91,326,31],[212,340,-133],[314,99,-212],[272,-15,-52],[88,-92,459]];
+    for (const [u,v,a] of lodges) place('lodge',x+u,z+v,a);
 
     // Conifer thickets at different distances give the raised roadway parallax.
     const forest = model('pine-groves');
@@ -546,6 +733,7 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
       for (let j = 0; j < 4; j++) {
         const [px, , pz] = at(p, sign * (17 + random() * 37), 0, (random() - .5) * 15);
         if (points.some(q => Math.hypot(q.x - x - px, q.z - z - pz) < 14)) continue;
+        if (lodges.some(([u,v]) => Math.hypot(px-u,pz-v) < 15)) continue;
         pine(px, pz, 4.5 + random() * 12);
       }
     }
@@ -666,6 +854,7 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
     local('paddock',0,0);
 
     const truck = model('service-truck');
+    truck.face([[-1.42,.012,-6.2],[1.42,.012,-6.2],[1.42,.012,6.2],[-1.42,.012,6.2]], '#504851');
     truck.box(0,.66,0,2.52,.62,12.3,dark);
     truck.box(0,1.28,1.8,2.85,3.27,9.14,ivory);
     truck.box(0,1.68,1.8,2.88,1.98,9.18,heat);
@@ -708,8 +897,10 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
       mill.box(i*4.13+1.96,9.39,0,3.44,2.12,37.3,i%4 ? '#f5aa5c' : glass);
       if (i%3 === 0) mill.box(i*4.13,0,0,8.8,7.65,37.98,dark);
     }
+    shapes['steel-mill'].vents = [];
     for (const u of [-21,0,21]) {
       const tall = u === 0 ? 77 : u < 0 ? 56 : 63;
+      shapes['steel-mill'].vents.push([u * scale, (tall+1) * scale, -22 * scale]);
       mill.column(u,0,22,4.4,3.35,tall-24,rust,10);
       for (let k = 0; k < 5; k++) {
         mill.column(u,tall-24+k*4.8,22,3.35-k*.14,3.21-k*.14,4.8,k%2 ? '#f1dab9' : '#cb4936',10);
@@ -766,6 +957,77 @@ globalThis.StuntExScenery = function (shapes, placements, path, id, points) {
     }
     for (const data of [[-21,310,256],[93,323,256],[314,418,0],[502,297,256],
       [391,154,256],[522,22,295],[80,-88,0],[334,-36,0],[-45,14,55]]) local('freight-yard',...data);
+
+    // A rail-mounted portal crane straddles the container stacks. Each yard
+    // uses the same geometry, including the cab, trolley and suspended spreader.
+    const crane = model('portal-crane');
+    for (const s of [-1,1]) {
+      const v = 2.45*s;
+      crane.box(0,20.7,v,64,.92,.84,heat);
+      crane.box(0,25.25,v,64,.52,.78,accent);
+      for (let k=0; k<16; k++) {
+        const u = -32 + k*4, a = k%2 ? 25.25 : 21.58, b = 46.83 - a;
+        crane.face([[u,a-.4,v],[u,a+.4,v],[u+4,b+.4,v],[u+4,b-.4,v]],heat);
+      }
+      const u = 27.1*s;
+      crane.box(u,0,0,1.23,.3,28,dark);
+      crane.box(u,.3,0,2.38,1.29,18,accent,heat);
+      for (const sign of [-1,1]) {
+        const foot = sign*7.7, top = sign*2.45;
+        for (const offset of [-.9,.9]) {
+          const a = u+offset;
+          crane.face([[a,1.59,foot-1],[a,1.59,foot+1],[a,20.7,top+1],[a,20.7,top-1]],heat);
+          const edge = offset < 0 ? -1 : 1;
+          crane.face([[u-.9,1.59,foot+edge],[u+.9,1.59,foot+edge],
+            [u+.9,20.7,top+edge],[u-.9,20.7,top+edge]],rust);
+        }
+      }
+      crane.box(u,11,0,1.7,.74,10.3,heat);
+      crane.box(u,20.3,0,3.25,1.69,7.3,accent);
+      crane.box(u,21.99,0,2.3,3.3,5.61,heat);
+      crane.box(u,25.77,0,.4,.79,.43,ivory);
+      crane.box(u,26.56,0,.45,.48,.48,'#ff4325');
+      crane.box(-18,17,v*1.6,4.95,2.7,3.2,glass);
+      crane.box(-18,19.7,v*1.6,5.6,1.04,3.77,accent);
+      crane.box(-18,16.3,v*1.6,5.6,.7,3.34,heat);
+      for (const edge of [-1,1]) crane.column(9+4*s,12.6,edge, .11,.11,8.1,dark,4);
+    }
+    crane.box(0,20.95,0,62,.32,4.24,beam);
+    crane.box(9,19.72,0,10.54,1.21,6.42,dark);
+    crane.box(9,12.18,0,12.2,.65,2.75,accent);
+    for (const data of [[-21,310,256],[314,418,0],[502,297,256],[80,-88,0]]) local('portal-crane',...data);
+
+    // Seamed service mains along the approach provide foreground parallax
+    // against the distant furnaces without a structure over the driving lane.
+    const rack = model('supply-lines');
+    for (const u of [-1.34,1.34]) {
+      const r = u<0 ? 1.08 : .82, color = u<0 ? zinc : '#c85830';
+      // Bend the two ends of each pipe down into the concrete.
+      const rim = (sign, angle, y=3.45) => Array.from({length:8},(_,k)=>{
+        const radius = 2+r*Math.sin(k*Math.PI/4);
+        return [u+r*Math.cos(k*Math.PI/4),y+radius*Math.cos(angle),sign*(61+radius*Math.sin(angle))];
+      });
+      const join = (a,b) => a.forEach((v,i) => {
+        const j = (i+1)%8;
+        rack.face([v,a[j],b[j],b[i]],color);
+      });
+      join(rim(-1,0),rim(1,0));
+      for (const sign of [-1,1]) {
+        for (let k=0; k<3; k++) join(rim(sign,k*Math.PI/6),rim(sign,(k+1)*Math.PI/6));
+        join(rim(sign,Math.PI/2),rim(sign,Math.PI/2,0));
+      }
+    }
+    for (let v=-60; v<=60; v+=15) {
+      rack.box(0,0,v,2.7,.81,2.2,steel);
+      rack.box(0,.81,v,1.52,3.06,1.5,beam);
+      rack.box(0,3.87,v,5.2,.81,1.51,dark);
+      rack.box(0,4.68,v,4.92,1.95,.35,beam);
+      rack.box(0,6.63,v,5.18,.24,.43,accent);
+    }
+    local('supply-lines',-25,178);
+    local('supply-lines',49,168);
+    local('supply-lines',423,201);
+
     const yard = model('tank-farm');
     for (const u of [-21,0,21]) {
       yard.column(u,0,0,9.24,9.24,1,beam,10);

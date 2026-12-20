@@ -75,6 +75,25 @@ test('every showroom model has matching gearing and can clear the practice jump'
   }
 });
 
+test('a steering correction cannot pan the cockpit independently of the chassis', () => {
+  const camera = new THREE.PerspectiveCamera(55, 16 / 9, .1, 6000);
+  for (const { id } of StuntExCars) {
+    const car = vehicle(id);
+    const game = Object.assign(Object.create(StuntsGame.Game.prototype), {
+      view: 'cockpit', car, model: Object.assign(new THREE.Group(), { wheels: [] }), time: 0, hud: { update() {} }
+    });
+    car.speed = 35 / 3.6;
+    car.q = Q.axisAngle([0,1,0], .6);
+    game.present(camera, 1 / 60);
+    const baseline = camera.quaternion.clone();
+    for (const steer of [.25, -.1, 0]) {
+      car.steer = steer;
+      game.present(camera, 1 / 60);
+      assert.ok(baseline.angleTo(camera.quaternion) < 1e-6, id);
+    }
+  }
+});
+
 test('F6 cockpit keeps the nose fixed relative to the wheel as the chassis pitches', () => {
   const car = vehicle('formula');
   const camera = new THREE.PerspectiveCamera(55, 16 / 9, .1, 6000);

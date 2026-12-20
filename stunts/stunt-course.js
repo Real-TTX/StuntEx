@@ -223,8 +223,9 @@
   // Track furniture is separate from the contact surface. Each span is one
   // batched mesh, so the steelwork does not add thousands of draw calls.
   function decorate(shapes, place, points, sections) {
-    const gold = '#ffae1c', orange = '#df4d24', white = '#fff2bb';
-    const steel = '#424b5a', ink = '#242738', scarlet = '#a53622';
+    const gold = '#ffb41b', orange = '#f35825', white = '#fff7dd';
+    const steel = '#515869', ink = '#182131', scarlet = '#a53622';
+    const zinc = '#b7c8cd', aqua = '#51efe7', teal = '#157e96';
     const scale = 1/root.StuntsPhysics.SCALE;
     let shape, origin;
     function model(name, position) {
@@ -232,102 +233,301 @@
       origin = position;
       place.push({ shape:name, x:origin[0]*scale, y:0, z:-origin[2]*scale, kind:'fence', paint:0, rot:0 });
     }
-    function quad(a,b,c,d,color) {
-      const idx = [a,b,c,d].map(([x,y,z]) => shape.verts.push([(x-origin[0])*scale,y*scale,(origin[2]-z)*scale])-1);
-      shape.prims.push({ type:4, idx, materials:[color] });
+    function vertex([x,y,z]) {
+      return shape.verts.push([(x-origin[0])*scale,y*scale,(origin[2]-z)*scale])-1;
     }
-    function beam(a,b,w,color) {
+    function face(idx,color) {
+      shape.prims.push({ type:idx.length, idx, materials:[color] });
+    }
+    function quad(a,b,c,d,color) {
+      face([vertex(a),vertex(b),vertex(c),vertex(d)],color);
+    }
+    function beam(a,b,w,color,closed=true) {
       const dir = V.norm(V.sub(b,a));
       const u = V.scale(V.norm(V.cross(dir,Math.abs(dir[1])>.98 ? [1,0,0] : [0,1,0])),w/2);
       const v = V.cross(dir,u);
-      const rim = p => [V.add(p,u),V.add(p,v),V.sub(p,u),V.sub(p,v)];
+      const rim = p => [V.add(p,u),V.add(p,v),V.sub(p,u),V.sub(p,v)].map(vertex);
       const l = rim(a), r = rim(b);
-      for (let k=0;k<4;k++) quad(l[k],r[k],r[(k+1)%4],l[(k+1)%4],color);
-      quad(...l,color);
-      quad(...r,color);
+      for (let k=0;k<4;k++) face([l[k],r[k],r[(k+1)%4],l[(k+1)%4]],color);
+      if (closed) { face(l,color); face(r,color); }
     }
     const at = (f,x,y,z=0) => V.madd(V.madd(V.madd(f.centre,f.right,x),f.up,y),f.forward,z);
-    const foot = p => [p[0],.02,p[2]];
+    const foot = p => [p[0],-.12,p[2]];
     function arrows(f,tone) {
       for (const s of [-1,1]) {
         quad(at(f,0,.043,1.8),at(f,s*3.7,.043,.1),at(f,s*3.7,.043,-1.2),at(f,0,.043,.5),tone);
       }
     }
-    for (const section of sections) {
-      const {frames,kind} = section;
-      const loop = kind === 'loop';
-      model('steel-'+section.startIndex,frames[0].centre);
+    // The signs use shapes so that they work on the mirrored side and
+    // custom courses, with no fonts, image loads or extra materials.
+    function entrance(f,kind,accent) {
+      for (const s of [-1,1]) {
+        const x=s*9.65, pin=at(f,x,0);
+        const panel=(u,h,z=0)=>at(f,x+u,h,z);
+        const rect=(l,r,b,t,z,c)=>quad(panel(l,b,z),panel(r,b,z),panel(r,t,z),panel(l,t,z),c);
+        const stem=foot(pin);
+        beam(stem,panel(0,5),.72,steel);
+        beam(stem,V.madd(stem,[0,1,0],.72),2.1,ink);
+        if (f.centre[1]>2) beam(panel(0,-2.5),at(f,s*7.7,-.6),.54,zinc);
+        rect(-.78,.78,.28,3.8,-.4,ink);
+        for(const y of [.46,1.35,2.24]) for(const i of [-1,1]) {
+          quad(panel(0,y+.42,-.45),panel(i*.68,y,-.45),panel(i*.68,y+.44,-.45),panel(0,y+.86,-.45),accent);
+        }
+        // A deep, clipped-corner housing around each pictogram.
+        const rim=[[-1.42,3.61],[-1.04,3.23],[1.04,3.23],[1.42,3.61],
+          [1.42,5.67],[1.04,6.05],[-1.04,6.05],[-1.42,5.67]];
+        const edge=(z,t)=>rim.map(([u,h])=>vertex(panel(u*t,4.64+(h-4.64)*t,z)));
+        const back=edge(.22,1), front=edge(-.47,1);
+        face(back,steel); face(front,accent); face(edge(-.55,.91),ink);
+        for (let i=0;i<8;i++) {
+          const j=(i+1)%8;
+          face([front[i],front[j],back[j],back[i]],steel);
+        }
+        const icon=(u,v)=>panel(u,4.64+v,-.62);
+        if (kind==='jump') {
+          quad(icon(-1,-.72),icon(-.14,-.72),icon(-.14,.28),icon(-1,-.22),white);
+          for(let i=0;i<4;i++) {
+            const x=.04+i*.28, y=.43+.19*i-.095*i*i;
+            quad(icon(x,y),icon(x+.17,y),icon(x+.17,y+.2),icon(x,y+.2),accent);
+          }
+        } else {
+          const roll=kind==='roll';
+          const ring=(i,r)=>panel((roll ? -1 : 1)*r*Math.cos(i*Math.PI/8),4.64+r*Math.sin(i*Math.PI/8),-.59);
+          for (let k=roll ? -2 : -4;k<12;k++) {
+            quad(ring(k,.62),ring(k,.87),ring(k+1,.87),ring(k+1,.62),white);
+          }
+          if (roll) face([icon(-.15,-.74),icon(.41,-.32),icon(.41,-1.11)].map(vertex),accent);
+          else quad(icon(-1,-.93),icon(1,-.93),icon(1,-.66),icon(-1,-.66),accent);
+        }
+      }
+    }
+    // Two-part stencils follow the actual bank and pitch between samples.
+    // Keep the middle of the road clear of paint while the car is inverted.
+    function guides(a,b,s,color) {
+      const point=(x,t)=>V.lerp(at(a,s*x,.045),at(b,s*x,.045),t);
+      for (const x of [4.5,6.45])
+        quad(point(x,0),point(5.5,.57),point(5.5,.96),point(x,.39),color);
+    }
+
+    function gusset(f,s,h) {
+      const plate=(x,y,z)=>vertex(at(f,s*x,h+y,z));
+      const rim=x=>[plate(x,-.2,-.25),plate(x,-.2,.25),plate(x,.2,.25),plate(x,.2,-.25)];
+      const a=rim(7.79), b=rim(8.08);
+      for (let k=0;k<4;k++) {
+        const j=(k+1)%4;
+        face([a[k],a[j],b[j],b[k]],steel);
+      }
+      face(b,ink);
+      face(Array.from({length:6},(_,k)=>plate(8.11,.12*Math.sin(k*Math.PI/3),.12*Math.cos(k*Math.PI/3))),zinc);
+    }
+
+    function deck(frames,loop,accent,paint) {
       for (let i=0;i<frames.length-1;i++) {
         const a=frames[i], b=frames[i+1];
-        const tone = i%8<4 ? gold : white;
+        quad(at(a,-8,-.56),at(a,8,-.56),at(b,8,-.56),at(b,-8,-.56),ink);
+        if (i%4===0) beam(at(a,-7.85,-.68),at(a,7.85,-.68),.52,steel,false);
         for (const s of [-1,1]) {
-          const wall = (x,h1,h2,c) => quad(at(a,x,h1),at(b,x,h1),at(b,x,h2),at(a,x,h2),c);
-          wall(s*7.9,.26,.62,ink);
-          wall(s*7.91,.62,.75,tone);
-          wall(s*7.98,-.19,-.01,orange);
-          if (i%2===0) beam(at(a,s*7.94,-.5),at(a,s*7.94,.83),.17,steel);
-          // Cross-braced girders are visible from below, including in the mirror.
-          wall(s*7.46,-1.2,-.55,scarlet);
-          if (i%3===0) {
-            const c=frames[Math.min(i+3,frames.length-1)];
-            beam(at(a,s*7.52,-.65),at(c,s*7.52,-1.2),.2,gold);
-            beam(at(a,-7.55,-.52),at(a,7.55,-.52),.4,steel);
-          }
-        }
-        quad(at(a,-8,-.4),at(a,8,-.4),at(b,8,-.4),at(b,-8,-.4),steel);
-      }
-      for (const d of [1,3,5,7]) arrows(frames[d],d%4===1 ? gold : white);
-      if (loop) {
-        for (const index of [29,39,49,89,99,109]) {
-          const f=frames[index], side=index<69 ? -1 : 1;
-          const top=at(f,side*7.68,-.65);
-          const base=foot(at(frames[0],shift/2+side*22.2,0,
-            V.dot(V.sub(top,frames[0].centre),frames[0].forward)));
-          beam(top,base,.86,orange);
-          beam(base,[base[0],1.3,base[2]],2.16,steel);
-          const brace=V.madd(V.madd(base,frames[0].right,side*3.5),frames[0].forward,side*5);
-          beam(V.lerp(base,top,.8),brace,.52,scarlet);
-          beam(V.lerp(base,top,.52),V.lerp(brace,top,.22),.28,gold);
-        }
-      } else {
-        // A series of hoops outlines the twisting ribbon against the sky.
-        for (const i of [9,29,49,69,89,109,129]) {
-          const along = V.dot(V.sub(frames[i].centre,frames[0].centre),frames[0].forward);
-          const point = k => at(frames[0],13*Math.cos(k*Math.PI/12),rollRadius+13*Math.sin(k*Math.PI/12),along);
-          for(let k=0;k<24;k++) beam(point(k),point(k+1),.85,k%6===0 ? gold : orange);
-          for(const k of [14,22]) {
-            beam(point(k),foot(point(k)),1.02,steel);
-            beam(foot(point(k)),V.madd(foot(point(k)),[0,1,0],1.25),2.6,scarlet);
+          const strip=(x,y,u,v,c)=>quad(at(a,s*x,y),at(b,s*x,y),at(b,s*u,v),at(a,s*u,v),c);
+          strip(7.86,.19,7.86,.57,ink);
+          strip(7.86,.57,7.86,.78,i%6===0 ? white : accent);
+          strip(7.86,.78,8.07,.78,zinc);
+          strip(8.04,-.42,8.04,-.04,paint);
+          if (i%3===0) beam(at(a,s*7.99,-.5),at(a,s*7.99,.88),.24,steel);
+          if (i>=9 && i<frames.length-10 && (i-9)%12<2)
+            guides(a,b,s,(i-9)%12 ? accent : white);
+          // Open Warren trusses and twin bottom flanges around the arc.
+          if (i%2===0) {
+            const c=frames[i+2];
+            const bar=(h,k,w,color)=>beam(at(a,s*7.8,h),at(c,s*7.8,k),w,color,false);
+            bar(-1.83,-1.83,.38,paint);
+            if (loop && i>=10 && i<=128) gusset(a,s,i%4===0 ? -.65 : -1.83);
+            if (i%4===0) bar(-.65,-1.83,.29,accent);
+            else bar(-1.83,-.65,.29,accent);
           }
         }
       }
     }
+
+    function loopTowers(frames) {
+      const start=frames[0];
+      for (const index of [29,39,49,89,99,109]) {
+        const f=frames[index], side=index<69 ? -1 : 1;
+        const top=at(f,side*7.8,-1.8);
+        const reach=radius+2+(30-Math.abs(69-index))*.43;
+        const base=foot(at(start,shift/2+side*22.2,0,lead-side*reach));
+        const brace=V.madd(V.madd(base,start.right,side*3.5),start.forward,side*5);
+        for (const p of [base,brace]) {
+          beam(p,V.madd(p,[0,1,0],1.35),2.46,steel);
+          beam(V.madd(p,[0,1,0],1.35),V.madd(p,[0,1,0],1.58),2.18,gold);
+        }
+        beam(top,base,1.04,orange);
+        beam(at(f,-side*7.8,-1.8),top,.62,scarlet);
+        const join=V.lerp(base,top,.82);
+        beam(brace,join,.78,scarlet);
+        // Keep all cross braces on the actual two sloping legs.
+        for(let i=0;i<4;i++) {
+          const from=i%2 ? base : brace, to=i%2 ? brace : base;
+          beam(V.lerp(from,join,.15+i*.18),V.lerp(to,join,.33+i*.18),.34,gold,false);
+        }
+      }
+    }
+
+    function rollCage(frames) {
+      const start=frames[0], step=Math.PI/12;
+      let prev;
+      for (const i of [9,29,49,69,89,109,129]) {
+        const f=frames[i], along=V.dot(V.sub(f.centre,start.centre),start.forward);
+        const hub=at(start,0,rollRadius,along);
+        const pt=(k,r=13,z=0)=>at(start,r*Math.cos(k*step),rollRadius+r*Math.sin(k*step),along+z);
+        // Box-section collars with a recessed inner sill and indexed lamps.
+        const rim=(r,z)=>Array.from({length:24},(_,k)=>vertex(pt(k,r,z)));
+        const inner=rim(12.4,-.64), rimLight=rim(12.67,-.64), outer=rim(13.78,-.64);
+        const inside=rim(12.4,.64), outside=rim(13.78,.64);
+        for(let k=0;k<24;k++) {
+          const j=(k+1)%24;
+          const band=(l,r,c)=>face([l[k],r[k],r[j],l[j]],c);
+          band(inner,rimLight,k%3 ? aqua : white);
+          band(rimLight,outer,k%6 ? ink : teal);
+          band(inner,inside,k%3 ? steel : aqua);
+          band(inside,outside,teal);
+          band(outside,outer,steel);
+          if (k%3===0) {
+            // Stagger the lights so they spiral clockwise through the rings.
+            const mark=k-(i-9)/20;
+            quad(pt(mark,12.84,-.7),pt(mark+.7,12.84,-.7),
+              pt(mark+.92,13.6,-.7),pt(mark+.22,13.6,-.7),aqua);
+          }
+        }
+        for(const k of [14,22]) {
+          const p=pt(k), base=foot(p);
+          beam(p,base,1.34,steel);
+          beam(base,V.madd(base,[0,1,0],1.4),2.9,teal);
+          beam(V.lerp(base,p,.46),pt(k===14 ? 12 : 24),.58,teal);
+        }
+        // Each bearing connects the rotating underside to the fixed ring,
+        // including the longitudinal displacement of the banked deck.
+        for (const s of [-1,1]) {
+          const joint=at(f,s*7.8,-1.8), delta=V.sub(joint,hub);
+          const k=Math.atan2(delta[1],V.dot(delta,start.right))/step;
+          beam(joint,pt(k),.61,zinc);
+          beam(joint,pt(k+s*1.35),.47,teal);
+        }
+        if (prev) for (const k of [0,5,7,12,16,20]) beam(prev(k),pt(k),.42,steel,false);
+        prev=pt;
+      }
+    }
+
+    for (const {frames,kind,startIndex} of sections) {
+      const loop=kind==='loop', accent=loop ? gold : aqua;
+      model('steel-'+startIndex,frames[0].centre);
+      entrance(frames[0],kind,accent);
+      deck(frames,loop,accent,loop ? orange : teal);
+      for (const d of [1,3,5,7]) arrows(frames[d],d%4===1 ? accent : white);
+      if (loop) loopTowers(frames);
+      else rollCage(frames);
+    }
     const roadFrame = p => ({ centre:[p.x,p.h,-p.z],right:[p.dz,0,p.dx],up:[0,1,0],forward:[p.dx,0,-p.dz] });
+
+    function jumpFlag(lip,s) {
+      const post=h=>at(lip,s*8.46,h);
+      beam(foot(post(0)),post(.02),.7,steel);
+      for (let k=0;k<6;k++) beam(post(k*.85),post((k+1)*.85),.35,k%2 ? white : orange,false);
+      beam(post(5.1),post(5.49),.57,ink);
+      beam(post(5.49),post(5.85),.42,gold);
+      // Angled outwards to keep both the takeoff and landing in view.
+      const flag=(k,row)=>at(lip,s*(8.46+k*.51),5.08-row*.51-.08*k,.18*k+.23*Math.sin(k*1.6));
+      for (let k=0;k<6;k++) for (let j=0;j<4;j++)
+        quad(flag(k,j),flag(k+1,j),flag(k+1,j+1),flag(k,j+1),j===3 ? orange : (j+k)%2 ? white : ink);
+    }
+
+    function distanceBoard(f,s,d) {
+      const p=(u,h,z=0)=>at(f,s*9.78+u,h,d+z);
+      const rect=(l,r,b,t,z,c)=>quad(p(l,b,z),p(r,b,z),p(r,t,z),p(l,t,z),c);
+      for(const x of [-.79,.79]) beam(p(x,-.12),p(x,.57),.22,steel);
+      rect(-1.32,1.32,.48,2.52,0,ink);
+      rect(-1.32,1.32,2.52,2.75,0,gold);
+      const numerals={0:'abcdef',2:'abdeg',4:'bcfg',6:'acdefg'};
+      for(const [i,digit] of [...String(d)].entries()) {
+        const x=i*1.12-.56, segments=numerals[digit];
+        for(const [key,y] of [['a',2.08],['g',1.42],['d',.76]]) {
+          if (segments.includes(key)) rect(x-.4,x+.4,y,y+.16,-.055,white);
+        }
+        for(const [key,u,y] of [['b',.24,1.58],['c',.24,.92],['e',-.4,.92],['f',-.4,1.58]]) {
+          if (segments.includes(key)) rect(x+u,x+u+.16,y,y+.5,-.055,white);
+        }
+      }
+    }
+
+    function jump(start) {
+      const ramp=points.slice(start,start+16).map(roadFrame);
+      const lip=ramp[10];
+      entrance(ramp[0],'jump',gold);
+      for (const d of [3,5,7]) arrows(roadFrame(points[start-d]),gold);
+      for (let k=0;k<15;k++) {
+        const a=ramp[k], b=ramp[k+1];
+        for (const s of [-1,1]) {
+          const x=s*7.96;
+          if (k<10) {
+            quad(at(a,x,.05),at(b,x,.05),at(b,x,.56),at(a,x,.56),k%2 ? ink : gold);
+            beam(at(a,x,.56),at(b,x,.56),.19,zinc,false);
+            if (k%3) guides(a,b,s,k%3===1 ? orange : gold);
+          }
+          beam(at(a,x,.02),at(b,x,.02),.27,steel,false);
+          if (k>=3 && k<=13) {
+            const leg=at(a,x,0), next=at(b,x,0);
+            beam(leg,foot(leg),.47,steel);
+            beam(at(a,s*8.08,-.24),foot(at(b,s*8.08,0)),.36,orange,false);
+            beam(foot(leg),foot(next),.3,scarlet,false);
+          }
+        }
+        if (k>=4 && k<=13) {
+          quad(at(a,-8,-.52),at(a,8,-.52),at(b,8,-.52),at(b,-8,-.52),ink);
+          beam(at(a,-7.96,-.64),at(a,7.96,-.64),.33,steel,false);
+        }
+      }
+      for (const s of [-1,1]) {
+        jumpFlag(lip,s);
+        // Paint a runway threshold immediately before the break of slope.
+        for (let k=0;k<6;k++) {
+          const x=s*(.76+k*1.04);
+          quad(at(lip,x,.035),at(lip,x+s*.54,.035),
+            at(lip,x+s*.54,-.22,-1.7),at(lip,x,-.22,-1.7),white);
+        }
+      }
+      // Mark actual distances from the lip, only along a straight run-out.
+      // A custom course can turn immediately after its landing zone.
+      let end=15;
+      for (let i=start+16;i<points.length && end<64;i++) {
+        const p=points[i];
+        if (p.curve || p.frame || p.h>.01) break;
+        end=V.dot(V.sub([p.x,p.h,-p.z],lip.centre),lip.forward);
+      }
+      const flat={...lip,centre:[lip.centre[0],0,lip.centre[2]]};
+      for (let d=20;d<=60 && d+2<end;d+=5) for (const s of [-1,1]) {
+        const major=d%20===0;
+        const x=s*(major ? 4.12 : 5.79);
+        quad(at(flat,x,.035,d),at(flat,s*6.79,.035,d),
+          at(flat,s*6.79,.035,d+.38),at(flat,x,.035,d+.38),major ? gold : white);
+        if (major) distanceBoard(flat,s,d);
+        else {
+          const point=h=>at(flat,s*8.37,h,d);
+          beam(point(-.12),point(.58),.29,ink);
+          beam(point(.58),point(.87),.32,gold);
+        }
+      }
+    }
+
     model('ski-jumps',roadFrame(points[0]).centre);
     for(let i=0;i<points.length;i++) {
       const p=points[i], f=roadFrame(p);
       if (p.frame || p.curve) continue;
-      if (p.jump===1) {
-        for (const d of [3,5,7]) arrows(roadFrame(points[i-d]),gold);
-        const lip=roadFrame(points[i+10]);
-        for(const s of [-1,1]) {
-          for (let k=0;k<10;k++) {
-            const a=roadFrame(points[i+k]), b=roadFrame(points[i+k+1]);
-            const x=s*7.96;
-            quad(at(a,x,.05),at(b,x,.05),at(b,x,.45),at(a,x,.45),k%2 ? ink : gold);
-            beam(at(a,x,.08),at(b,x,-.06),.16,steel);
-            beam(at(b,x,.07),foot(at(b,x,0)),.39,steel);
-          }
-          for(let k=0;k<8;k++) beam(at(lip,s*8.15,k-3.6),at(lip,s*8.15,k-2.6),.42,k%2 ? white : orange);
-          quad(at(lip,s*8.15,4.4),at(lip,s*8.15,3),at(lip,s*8.15,2.4,3),at(lip,s*8.15,3.8,3),gold);
-        }
-      }
+      if (p.jump===1) jump(i);
       if (!p.jump && p.h>1.3 && i%4===0) {
         for(const s of [-1,1]) {
           beam(at(f,s*5.7,-.43),foot(at(f,s*5.7,0)),.87,steel);
           beam(at(f,s*5.7,-.61),foot(at(f,-s*5.7,0)),.38,orange);
         }
-        beam(at(f,-7.9,-.47),at(f,7.9,-.47),1.2,scarlet);
+        beam(at(f,-7.9,-.80),at(f,7.9,-.80),1.2,scarlet);
       }
     }
   }

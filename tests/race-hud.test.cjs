@@ -89,6 +89,52 @@ test('green and throttle unlock together and the start signal clears on the race
   assert.equal(signal, '');
 });
 
+test('WASD steers automatics, manual shifting keeps A and active keys take priority over stick drift', t => {
+  const pad = { axes: [.13], buttons: [] };
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+  t.after(() => { delete navigator.getGamepads; });
+  const game = { keys: new Set(), transmission: 'auto', car: { manual: false, speed: 10, gear: 1 } };
+  const read = () => StuntsGame.Game.prototype.input.call(game);
+  assert.ok(read().steer > 0 && read().steer < .02);
+  game.keys.add('KeyA');
+  assert.equal(read().steer, -1);
+  game.keys = new Set(['KeyW', 'KeyD']);
+  assert.equal(read().steer, 1);
+  assert.equal(read().throttle, 1);
+  pad.axes[0] = 0;
+  game.transmission = 'manual';
+  game.keys = new Set(['KeyA']);
+  assert.equal(read().steer, 0);
+  game.keys.add('ArrowLeft');
+  assert.equal(read().steer, -1);
+});
+
+test('steering taps between frames have the same duration at 20, 60 and 120 fps', () => {
+  function samples(fps) {
+    const steps = [];
+    const game = Object.assign(Object.create(StuntsGame.Game.prototype), {
+      mode: 'drive', practice: true, transmission: 'auto', time: 0, acc: 0, keys: new Set(), liveSteer: 0, turns: [],
+      car: { tumble: true, step(dt, input) { steps.push(input.steer); } }
+    });
+    const taps = [[8, true], [41, false], [62, true], [79, false]];
+    for (let i = 1; i <= fps / 10; ++i) {
+      const end = 1000 * i / fps;
+      while (taps.length && taps[0][0] <= end) {
+        const [at, down] = taps.shift();
+        if (down) game.keys.add('ArrowRight');
+        else game.keys.delete('ArrowRight');
+        game.recordSteer(at);
+      }
+      game.update(1 / fps, end);
+    }
+    return steps;
+  }
+  const reference = samples(120);
+  assert.equal(reference.filter(Boolean).length, 12);
+  assert.deepEqual(samples(60), reference);
+  assert.deepEqual(samples(20), reference);
+});
+
 test('the game processes touch before reverse selection and preserves keyboard input', () => {
   const state = { throttle: 0, brake: 1, steer: -.4, handbrake: false };
   const game = { keys: new Set(), car: { manual: false, gear: 1, speed: 0 }, touch: { state: () => state } };

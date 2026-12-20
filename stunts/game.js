@@ -81,6 +81,13 @@
     return W;
   }
 
+  function keySteer(keys, transmission) {
+    const wasd = transmission !== 'manual';
+    const right = keys.has('ArrowRight') || (wasd && keys.has('KeyD'));
+    const left = keys.has('ArrowLeft') || (wasd && keys.has('KeyA'));
+    return Number(right) - Number(left);
+  }
+
   class Game {
     constructor(opts) {
       Object.assign(this, opts); // assets, world, renderer, camera, hud
@@ -88,9 +95,30 @@
       this.view = 'chase';
       this.mode = 'drive';
       this.replay = null;
-      addEventListener('keydown', e => this.onKey(e, true));
-      addEventListener('keyup', e => this.onKey(e, false));
-      addEventListener('blur', () => this.keys.clear());
+      this.turns = [];
+      this.liveSteer = 0;
+      const key = (e, down) => {
+        // The release can arrive over a menu, or with a modifier held.
+        // Neither the focused element nor a shortcut may latch a control.
+        if (!down) this.keys.delete(e.code);
+        this.onKey(e, down);
+        this.recordSteer(e.timeStamp);
+      };
+      addEventListener('keydown', e => key(e, true));
+      addEventListener('keyup', e => key(e, false));
+      addEventListener('blur', () => this.clearKeys());
+    }
+    clearKeys() {
+      this.keys.clear();
+      this.turns.length = 0;
+      this.liveSteer = 0;
+    }
+    recordSteer(at) {
+      const value = this.touch?.state().steer || keySteer(this.keys, this.transmission);
+      if (value === this.liveSteer) return;
+      if (at > 1e12) at -= performance.timeOrigin;
+      if (this.mode === 'drive' && Number.isFinite(at)) this.turns.push({ at, before: this.liveSteer });
+      this.liveSteer = value;
     }
     onKey(e, down) {
       if (e.target && /INPUT|SELECT/.test(e.target.tagName)) return;
@@ -145,6 +173,7 @@
       this.car.reset(this.startPos, this.startYaw);
       this.safe = { pos: this.startPos.slice(), yaw: this.startYaw, t: 0 };
       this.time = 0; this.acc = 0; this.mode = this.practice ? 'drive' : 'countdown'; this.count = 3.2;
+      if (this.turns) this.turns.length = 0;
       this.visited = new Set(); this.leftStart = false;
       this.nextCheckpoint = 0;
       this.recoveredAt = -Infinity;
@@ -165,12 +194,15 @@
     }
     input() {
       const k = this.keys, has = (...c) => c.some(x => k.has(x));
-      let steer = Number(has('ArrowRight') || (!this.transmission && has('KeyD'))) -
-        Number(has('ArrowLeft') || (!this.transmission && has('KeyA')));
+      let steer = keySteer(k, this.transmission);
       let throttle = has('ArrowUp', 'KeyW') ? 1 : 0, brake = has('ArrowDown', 'KeyS') ? 1 : 0;
       const pad = (navigator.getGamepads ? [...navigator.getGamepads()] : []).find(p => p);
       if (pad) {
-        if (Math.abs(pad.axes[0]) > 0.12) steer = pad.axes[0];
+        // Keep the stick continuous through its dead zone. A resting pad
+        // with drift must not override the keyboard during a correction.
+        const x = pad.axes[0] || 0;
+        if (!steer && Math.abs(x) > .12)
+          steer = Math.sign(x) * Math.min(1, (Math.abs(x) - .12) / .88);
         throttle = Math.max(throttle, pad.buttons[7] ? pad.buttons[7].value : 0, pad.buttons[0] && pad.buttons[0].pressed ? 1 : 0);
         brake = Math.max(brake, pad.buttons[6] ? pad.buttons[6].value : 0, pad.buttons[1] && pad.buttons[1].pressed ? 1 : 0);
       }
@@ -225,7 +257,7 @@
         return (x - a[0] - t * dx) ** 2 + (z - a[2] - t * dz) ** 2 > 32 ** 2 || height < -6 || height > 35;
       });
     }
-    update(dt) {
+    update(dt, now) {
       if (this.mode === 'replay') { this.updateReplay(dt); return; }
       if (this.mode === 'countdown') {
         this.count -= dt;
@@ -243,8 +275,17 @@
         this.recover(true); return;
       }
       const before = this.car.pos;
+      // Sample timestamped changes at each 240 Hz physics step. A brief tap
+      // can start and end between two rendered frames on a busy circuit.
+      const turns = this.turns, current = inp.steer;
+      if (turns && (!driving || !Number.isFinite(now))) turns.length = 0;
       this.acc += dt;
       while (this.acc >= DT) {
+        if (turns?.length) {
+          const midpoint = now - (this.acc - DT / 2) * 1000;
+          while (turns.length && turns[0].at <= midpoint) turns.shift();
+          inp.steer = turns.length ? turns[0].before : current;
+        }
         this.car.step(DT, inp);
         if (driving) this.afterPhysicsStep?.(DT);
         this.acc -= DT;
@@ -396,7 +437,7 @@
         return bi;
       });
       // Replays store the steering angle at the sample rate. Interpolate it
-      // together with wheel spin for the front wheels, dashboard and driver's gaze.
+      // together with wheel spin for the front wheels and dashboard.
       this.visualSteer = car.steer;
       if (this.mode === 'replay') {
         const { i, t } = this.replay;
@@ -514,14 +555,14 @@
         const tilt = Math.max(-.19, Math.min(.19, f[1] * .64));
         const headUp = fixed ? up : V.norm(V.lerp(rideUp, up, .75));
         const heading = fixed ? f : V.norm([f[0], tilt + (f[1] - tilt) * follow, f[2]]);
-        const lead = fixed ? 0 : this.visualSteer * Math.min(.25 + .09 * portrait, Math.max(0, car.kmh) / 180) * (1 - follow);
-        const gaze = V.madd(heading, V.cross(heading, headUp), lead);
+        // The cockpit follows body yaw. Looking along the steering rack
+        // made the horizon snap back on release while the car still turned.
         // Look further along the rising road in a loop. A barrel roll keeps
         // the usual sight line down the asphalt while the world turns around it.
         const pitch = dip * (1 - loop * .55) * (formula ? 1 : 1 - airborne * .45);
         camera.position.set(...eye);
         camera.up.set(...headUp);
-        camera.lookAt(...V.add(eye, V.madd(gaze, headUp, -pitch)));
+        camera.lookAt(...V.add(eye, V.madd(heading, headUp, -pitch)));
       } else if (this.view === 'chase') {
         // Remove the normal heading lag before rotating over the top. A
         // trailing camera in world coordinates would cut through the road.

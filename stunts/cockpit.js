@@ -494,7 +494,9 @@
       this.rpm = Math.round(Math.max(0, car.rpm || 0) / 25) * 25;
       // Match the gearbox's own shift point, before display rounding.
       this.upshift = manual && gear > 0 && gear < count && car.rpm >= car.spec?.upshiftRpm;
-      this.rotation = Math.atan((steering || 0) * 4.5) * (this.sequential ? .14 : model === 'rally' ? .32 : .42);
+      // Show small steering corrections at speed. Compress the last part of
+      // the rack's travel to keep the dials and paddle displays in view.
+      this.rotation = Math.atan((steering || 0) * 15) * (this.sequential ? .14 : model === 'rally' ? .28 : .35);
     }
 
     makeMirror() {

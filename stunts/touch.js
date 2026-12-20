@@ -11,10 +11,11 @@
 
   // The HUD and pointer hit boxes share CSS pixels, independent of WebGL resolution.
   class StuntExTouch {
-    constructor(element, onShift, onAction) {
+    constructor(element, onShift, onAction, onSteer) {
       this.element = element;
       this.buttons = [];
       this.contacts = new Map();
+      this.onSteer = onSteer;
       this.listeners = [];
       const listen = (target, type, fn) => {
         target.addEventListener(type, fn, { passive: false });
@@ -26,36 +27,51 @@
         if (event.button !== 0 || !this.buttons.length) return;
         prevent(event);
         const { x, y } = this.point(event);
-        const button = this.buttons.find(b => contains(b, x, y));
+        let button = this.buttons.find(b => contains(b, x, y));
+        if (!button) {
+          // The space between the arrows is also a neutral starting point.
+          const left = this.buttons.find(b => b.id === 'left');
+          const right = this.buttons.find(b => b.id === 'right');
+          if (left && right && x > left.x + left.w && x < right.x &&
+              y >= left.y && y <= left.y + left.h) button = left;
+        }
         if (!button) return;
         const { id } = button;
-        const turn = steering(id) ? (id === 'left' ? -1 : 1) : 0;
-        this.contacts.set(event.pointerId, { start: id, id, x, turn, type: event.pointerType });
+        const finger = { start: id, id, turn: 0, type: event.pointerType };
+        if (steering(id)) this.slide(finger, x, y);
+        this.contacts.set(event.pointerId, finger);
+        if (steering(id)) onSteer?.(event.timeStamp);
         // A system gesture may have taken capture already. The window-level
         // release handler below still lets the player lift outside the canvas.
         try { element.setPointerCapture(event.pointerId); } catch { /* capture unavailable */ }
         if (shift(id)) onShift(id === 'up' ? 1 : -1);
       });
+      const cancel = event => {
+        const finger = this.contacts.get(event.pointerId);
+        if (!finger) return;
+        this.contacts.delete(event.pointerId);
+        if (steering(finger.start)) onSteer?.(event.timeStamp);
+      };
       listen(element, 'pointermove', event => {
         const finger = this.contacts.get(event.pointerId);
         if (!finger) return;
         if (event.pointerType === 'mouse' && !(event.buttons & 1)) {
-          this.contacts.delete(event.pointerId);
+          cancel(event);
           return;
         }
         const { x, y } = this.point(event);
         this.slide(finger, x, y);
+        if (steering(finger.start)) onSteer?.(event.timeStamp);
       });
       const release = event => {
         const finger = this.contacts.get(event.pointerId);
         if (!finger) return;
-        this.contacts.delete(event.pointerId);
+        cancel(event);
         const id = finger.start;
         if (steering(id) || pedal(id) || id === 'handbrake' || shift(id)) return;
         const { x, y } = this.point(event);
         if (this.buttons.some(b => b.id === id && contains(b, x, y))) onAction(id);
       };
-      const cancel = event => this.contacts.delete(event.pointerId);
       listen(element, 'pointerup', release);
       listen(element, 'pointercancel', cancel);
       listen(win, 'pointerup', release);
@@ -76,6 +92,7 @@
           for (const [pointer, finger] of this.contacts) {
             if (finger.type === 'touch') this.contacts.delete(pointer);
           }
+          onSteer?.(event.timeStamp);
         }
       };
       listen(element, 'touchend', touchEnd);
@@ -102,15 +119,17 @@
       if (steering(finger.start)) {
         const left = this.buttons.find(b => b.id === 'left');
         const right = this.buttons.find(b => b.id === 'right');
-        if (left && right && (finger.dragging || Math.abs(x - finger.x) > 5)) {
-          finger.dragging = true;
+        // Use the same curve on contact and during a swipe. This also
+        // makes gentle corrections possible without moving the thumb first.
+        if (left && right) {
           const middle = (left.x + left.w + right.x) / 2;
           const delta = x - middle;
           const span = delta < 0 ? middle - left.x - left.w / 2 : right.x + right.w / 2 - middle;
-          const amount = Math.max(0, Math.abs(delta) - 4) / Math.max(1, span - 4);
+          const dead = Math.max(4, (right.x - left.x - left.w) / 2);
+          const amount = Math.max(0, Math.abs(delta) - dead) / Math.max(1, span - dead - 1);
           finger.turn = contains(left, x, y, 24) || contains(right, x, y, 24)
             ? clamp(Math.sign(delta) * amount) : 0;
-        } else finger.turn = contains(start, x, y, 24) ? (start.id === 'left' ? -1 : 1) : 0;
+        } else finger.turn = 0;
         finger.id = finger.turn < 0 ? 'left' : finger.turn > 0 ? 'right' : null;
       } else if (pedal(finger.start)) {
         // Ignore small movements into the gutter between the two pedals.
@@ -141,6 +160,7 @@
         if (this.element.hasPointerCapture?.(pointer)) this.element.releasePointerCapture(pointer);
       }
       this.contacts.clear();
+      this.onSteer?.(performance.now());
     }
 
     destroy() {
