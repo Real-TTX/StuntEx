@@ -93,6 +93,64 @@
     }
   }
 
+  // The pit supplies its own reflection map. On track, sample a small shared
+  // horizon so the highlights move as a car banks or turns under the camera.
+  let raceSky;
+  function trackReflections(T) {
+    if (raceSky) return raceSky;
+    const size = 64;
+    const bands = [[-1,0x10121a],[-.2,0x343448],[-.04,0x555361],[0,0x1e2331],
+      [.04,0x403f4d],[.065,0xffdbac],[.14,0xffefd7],[.32,0xabc9ed],[.78,0x5475a8],[1,0x294575]];
+    const faces = Array.from({length:6}, (_, side) => {
+      const pixels = new Uint8Array(size*size*4);
+      for (let i=0;i<size*size;i++) {
+        const x=((i%size)+.5)*2/size-1, y=1-(Math.floor(i/size)+.5)*2/size;
+        const h=(side===2 ? 1 : side===3 ? -1 : y)/Math.hypot(x,y,1);
+        const j=bands.findIndex(row=>row[0]>=h);
+        const [low,a]=bands[j-1], [high,b]=bands[j], t=(h-low)/(high-low);
+        for (let k=0;k<3;k++) {
+          const shift=16-k*8;
+          pixels[i*4+k]=((a>>shift)&255)*(1-t)+((b>>shift)&255)*t;
+        }
+        pixels[i*4+3]=255;
+      }
+      return new T.DataTexture(pixels,size,size);
+    });
+    raceSky=new T.CubeTexture(faces);
+    raceSky.format=T.RGBAFormat;
+    raceSky.needsUpdate=true;
+    return raceSky;
+  }
+
+  // Geometric model badges use the same material batches as the body.
+  // The drivers' numbered panels occupy this recess instead in a rival car.
+  const badgeLetters = {
+    G:[7,4,5,5,7], T:[7,2,2,2,2], R:[7,5,7,6,5], S:[7,4,7,1,7],
+    V:[5,5,5,5,2], P:[7,5,7,4,4], 1:[2,6,2,2,7], 2:[7,1,7,4,7],
+    7:[7,1,2,2,2], 8:[7,5,7,5,7]
+  };
+  function rearBadge(id, {box,face}, {paint,steel,black,lamp}) {
+    const mark={apex:'GT',sprint:'RS',rally:'27',muscle:'V8',turbo:'VT',roadster:'S',prototype:'P1'}[id];
+    const [,,,,z,y,w,h]=racePanels[id];
+    box(steel,0,y,z-.013,w,h*.87,.027);
+    box(black,0,y,z+.003,w-.018,h*.77,.008);
+    const point=(u,v)=>[w*(u+.045*v),y+h*v,z+.012];
+    const strip=(mat,l,r,b,t)=>face(mat,point(l,b),point(r,b),point(r,t),point(l,t));
+    for (const sign of [-1,1]) {
+      strip(paint,sign*.314,sign*.423,-.29,.29);
+      strip(lamp,sign*.255,sign*.283,-.29,.29);
+    }
+    for (let i=0;i<mark.length;i++) {
+      const x=(i-(mark.length-1)/2)*.24;
+      badgeLetters[mark[i]].forEach((bits,row)=>{
+        for(let col=0;col<3;col++) if(bits & (4>>col)) {
+          const left=x+(col-1.5)*.056, top=.275-row*.11;
+          strip(lamp,left,left+.056,top-.11,top);
+        }
+      });
+    }
+  }
+
   // A single-seater with an open tub, double wishbones and two-element wings.
   function formulaCar(car, environment) {
     const T = root.THREE;
@@ -113,6 +171,7 @@
       });
     }
     const paint = finish(car.livery || 0x1851cf, true);
+    paint.color.multiplyScalar(.84);
     const gold = finish(car.livery ? 0x161b29 : 0xffc81c, true);
     const ice = finish(0xe4eeff, true);
     const carbon = finish(0x10121a);
@@ -120,7 +179,7 @@
     const alloy = finish(0xbabdc0, true);
     const steel = finish(0x3c4655, true);
     const rubber = finish(0x26282a);
-    const tail = finish(0xea1717);
+    const tail = finish(0xb51019);
     function mesh(geometry, material, x=0,y=0,z=0,group=body) {
       const o = new T.Mesh(geometry, material);
       o.position.set(x,y,z);
@@ -203,8 +262,12 @@
       raceNumbers(car,print,null,paint,black,ice);
     }
     box(carbon,0,.411,1.857,1.269,.044,.226);
-    box(tail,0,.242,2.023,.135,.103,.08);
-    model.setBraking = active => tail.emissive.setHex(active ? 0xff2e0d : 0x380400);
+    // Recessed rain light and the heat shield below the wing.
+    box(steel,0,.242,2.01,.174,.14,.08);
+    box(black,0,.242,2.05,.158,.126,.012);
+    for (const y of [.205,.242,.279]) box(tail,0,y,2.061,.132,.026,.01);
+    model.setBraking = active => tail.emissive.setHex(active ? 0xff441c : 0x190100);
+    model.setBraking(false);
     for(const s of [-1,1]) {
       hull(paint,[[-.462,.061,.146,.62],[-.247,.061,.141,.628],[.25,.071,.138,.658],[.462,.097,.132,.789]],s*.285);
       hull(car.livery?paint:ice,[[-.345,.19,.118,.417],[-.191,.25,.109,.474],[.34,.251,.1,.497],
@@ -215,6 +278,12 @@
       box(paint,s*.967,.153,-2.342,.044,.226,.503);
       box(ice,s*.97,.26,-2.3,.049,.03,.383);
       box(carbon,s*.152,.588,1.864,.043,.66,.126,.14);
+      box(steel,s*.151,.136,1.867,.026,.143,.362,-.07);
+      box(carbon,s*.346,.13,1.863,.022,.126,.368,-.07);
+      if(!car.livery) {
+        box(carbon,s*.433,.889,2.135,.418,.027,.02);
+        box(ice,s*.574,.89,2.149,.092,.017,.01);
+      }
       box(paint,s*.654,.737,1.979,.036,.514,.492);
       box(ice,s*.661,.724,1.986,.037,.088,.497,.22);
       strut(carbon,[s*.295,.522,-.426],[s*.502,.713,-.507],.015);
@@ -379,6 +448,12 @@
       bar(black,[x,y,z],[x,y,z+depth*sign],r+.025,24);
       bar(alloy,[x,y,z+depth*sign],[x,y,z+(depth+.013)*sign],r+.011,24);
       bar(mat,[x,y,z+(depth+.013)*sign],[x,y,z+(depth+.022)*sign],r,24);
+      if(mat===tail) {
+        const rim=z+depth+.022;
+        // Twin annular lamps on the Vela, a smaller chrome boss on the Lido.
+        bar(trim,[x,y,rim],[x,y,rim+.006],r*(turbo?.62:.47),16);
+        bar(turbo?tail:alloy,[x,y,rim+.006],[x,y,rim+.011],r*(turbo?.37:.25),16);
+      }
     }
     // Clip the side graphics to each body station so they wrap around the
     // waistline without a flat plate sticking out between the wheel arches.
@@ -585,15 +660,19 @@
       box(accent,0,.316,front-.008,1.672,.082,.056);
       box(accent,0,.444,back+.015,1.59,.131,.054);
       box(trim,0,.602,back+.024,.557,.142,.028);
-      box(alloy,0,.59,back+.044,.462,.093,.028);
       box(accent,0,1.315,1.296,1.48,.053,.248,-.124);
+      box(trim,0,1.31,1.424,.485,.055,.015);
+      box(tail,0,1.31,1.436,.431,.027,.014);
+      bar(trim,[.12,.876,1.644],[-.356,.993,1.551],.013);
+      bar(black,[-.052,.925,1.618],[-.565,1.046,1.48],.016);
+      box(trim,0,.426,back+.045,1.344,.017,.011);
       for (const s of sides){
         box(trim,s*.617,1.273,1.235,.055,.116,.164,.1);
         box(lamp,s*.574,.531,front-.047,.343,.118,.043);
         box(amber,s*.764,.528,front-.048,.057,.123,.04);
         for(const x of [.122,.364]) light(lamp,s*x,.414,front-.028,.09,.121);
         box(trim,s*.607,.656,back+.008,.311,.237,.038);
-        box(tail,s*.606,.705,back+.034,.275,.101,.027);
+        for(const y of [.68,.734]) box(tail,s*.606,y,back+.034,.275,.04,.027);
         box(amber,s*.676,.596,back+.034,.131,.076,.027);
         box(lamp,s*.535,.596,back+.034,.106,.076,.027);
         box(accent,s*.849,.136,axles[1]+.374,.214,.214,.04,-.141);
@@ -618,9 +697,10 @@
       box(black,0,.487,front-.019,1.696,.246,.05);
       for(let i=-2;i<=2;i++) box(steel,0,.49+.038*i,front-.046,.691,.013,.012);
       box(alloy,0,.321,front-.035,1.818,.055,.112);
-      box(alloy,0,.285,back+.03,1.782,.078,.115);
+      box(alloy,0,.285,back+.025,1.782,.078,.104);
       box(black,0,.523,back+.003,1.766,.29,.043);
-      box(alloy,0,.488,back+.029,.407,.132,.026);
+      box(steel,0,.657,back+.029,1.729,.017,.023);
+      box(trim,0,.281,back+.081,1.707,.023,.013);
       box(black,0,.805,-1.442,.491,.126,.623,-.084);
       box(steel,0,.821,-1.753,.41,.055,.032);
       box(trim,0,.74,2.218,1.705,.055,.133,-.242);
@@ -628,7 +708,11 @@
         stripe(accent,s*.17,.26,front,wind);
         stripe(accent,s*.17,.26,deck,back);
         for(const x of [.489,.726]) light(lamp,s*x,.488,front-.026,.086,.036);
-        for(const x of [.391,.546,.701]) box(tail,s*x,.537,back+.038,.112,.156,.036);
+        for(const x of [.391,.546,.701]) {
+          box(steel,s*x,.537,back+.033,.134,.188,.027);
+          box(tail,s*x,.537,back+.05,.106,.157,.025);
+          box(black,s*x,.537,back+.066,.048,.095,.009);
+        }
         box(amber,s*.643,.223,front-.034,.158,.061,.041);
         sidePanel(trim,s,[[-1.043,.239],[-1.043,.168],[.923,.168],[.923,.239]]);
         sidePanel(alloy,s,[[-1.043,.26],[-1.043,.242],[.923,.242],[.923,.26]]);
@@ -640,6 +724,7 @@
     if(turbo) {
       wing(1.002,1.778,.975,.282,.541);
       box(black,0,.484,back+.008,1.738,.289,.047);
+      for (const y of [.405,.452,.499,.546]) box(trim,0,y,back+.033,.734,.017,.011);
       for(let i=0;i<8;i++) {
         const z=1.167+.103*i;
         box(trim,0,section(z).h+.033,z,.953,.042,.083,-.232);
@@ -648,7 +733,7 @@
         headlight(s,-2.132,-1.845);
         box(trim,s*.711,.211,front-.005,.316,.076,.041);
         box(amber,s*.916,.269,-2.168,.068,.053,.078);
-        for(const x of [.491,.728]) light(tail,s*x,.508,back+.026,.079,.031);
+        for(const x of [.491,.728]) light(tail,s*x,.508,back+.026,.079,.02);
         sidePanel(trim,s,[[-.124,.225],[.557,.286],[.926,.608],[.594,.608]],.015);
         sidePanel(black,s,[[.525,.311],[.796,.413],[.918,.607],[.658,.592]],.03);
         for(let i=0;i<3;i++) sidePanel(paint,s,[[.518+i*.063,.341+i*.073],[.87,.341+i*.073],[.87,.363+i*.073],[.518+i*.063,.363+i*.073]],.034);
@@ -661,7 +746,8 @@
       box(alloy,0,.181,front-.022,1.361,.042,.053);
       box(alloy,0,.239,back+.017,1.461,.053,.071);
       box(trim,0,.353,back+.011,.388,.14,.037);
-      box(alloy,0,.356,back+.036,.347,.101,.014);
+      box(steel,0,.237,back+.057,1.399,.015,.013);
+      box(alloy,0,.511,back+.01,.192,.017,.023);
       for(const s of sides){
         light(lamp,s*.567,.496,-1.777,.105,.117);
         light(amber,s*.58,.284,-1.907,.036,.014);
@@ -684,7 +770,9 @@
         sidePanel(accent,s,[[-.978,.206],[.842,.206],[.862,.272],[-.921,.262]],.019);
         sidePanel(accent,s,[[.287,.272],[.862,.272],[.939,.42],[.733,.422]],.019);
         box(black,s*.67,.376,back+.002,.472,.204,.031);
-        box(tail,s*.669,.439,back+.034,.438,.046,.045);
+        box(tail,s*.669,.439,back+.034,.438,.037,.036);
+        for (const x of [.528,.674,.82]) box(tail,s*x,.379,back+.03,.111,.029,.024);
+        box(steel,s*.671,.316,back+.025,.401,.016,.018);
         for(let i=0;i<4;i++) box(black,s*(.119+i*.187),.172,back-.27,.029,.215,.58,.092);
       }
     }
@@ -823,16 +911,36 @@
     for (let i=-3;i<=3;i++) box(steel,i*.09,lightY-.052,front-.034,.012,compact?.182:.104,.008);
     box(trim,0,.205,back-.032,1.733,.164,.135);
     box(black,0,.46,back+.006,1.616,.223,.048);
-    box(alloy,0,.451,back+.034,.39,.122,.022);
+    if (compact) {
+      // Vertical clusters, hatch handle and high stop lamp below the roof lip.
+      box(trim,0,.653,back+.006,.314,.048,.029);
+      box(steel,0,.665,back+.024,.251,.012,.013);
+      box(trim,0,1.317,1.396,.536,.052,.044);
+      box(tail,0,1.318,1.423,.462,.029,.014);
+      box(black,0,.833,1.539,1.639,.026,.032);
+    } else {
+      box(steel,0,.561,back+.035,1.561,.012,.024);
+      box(tail,0,.886,1.997,.39,.025,.048);
+      for(let i=-2;i<=2;i++) box(black,i*.177,.163,back+.011,.024,.102,.127,-.11);
+    }
     for (const s of sides) {
       const x=compact?.595:.582;
       box(black,s*x,lightY,front-.012,.385,compact?.197:.095,.055);
       box(lamp,s*x,lightY,front-.043,.327,compact?.15:.062,.01);
       box(amber,s*.736,lightY,front-.051,.064,compact?.15:.065,.018);
-      box(tail,s*.53,.473,back+.04,.47,.121,.043);
-      box(amber,s*.713,.473,back+.066,.102,.107,.012);
-      box(lamp,s*.32,.473,back+.067,.07,.092,.012);
-      for (let i=0;i<3;i++) box(trim,s*(.42+.088*i),.475,back+.064,.01,.12,.012);
+      if(compact) {
+        box(trim,s*.538,.46,back+.031,.486,.19,.037);
+        box(tail,s*.536,.501,back+.055,.447,.072,.026);
+        box(tail,s*.658,.414,back+.054,.202,.058,.024);
+        box(amber,s*.489,.414,back+.054,.102,.058,.024);
+        box(alloy,s*.367,.414,back+.054,.104,.058,.024);
+      } else {
+        box(trim,s*.535,.458,back+.038,.493,.16,.03);
+        for(const y of [.423,.489]) box(tail,s*.488,y,back+.059,.359,.043,.023);
+        box(tail,s*.661,.456,back+.059,.038,.108,.023);
+        box(amber,s*.731,.456,back+.058,.065,.108,.022);
+        box(alloy,s*.341,.456,back+.058,.059,.038,.022);
+      }
       box(steel,s*.554,.125,back+.043,.166,.089,.129);
       box(black,s*.554,.125,back+.109,.131,.066,.015);
       if (!compact) {
@@ -864,6 +972,7 @@
   }
 
   function buildCar(car, environment) {
+    environment ??= trackReflections(root.THREE);
     if (car.id === 'formula') return formulaCar(car, environment);
     const T = root.THREE;
     const shape = bodies[car.id];
@@ -892,16 +1001,18 @@
       }
       return material;
     }
-    const paint = finish(base, 84, .076);
+    const paint = finish(base, 84, .104);
+    // Preserve highlight headroom on white, yellow and saturated paint.
+    paint.color.multiplyScalar(.8);
     const trim = finish(0x161b22, 30);
     const black = finish(0x090c13, 8);
     const tire = finish(0x181a1d, 6);
-    const glass = finish(0x203646, 56, .19);
+    const glass = finish(0x203646, 56, .25);
     glass.specular.setHex(0x0b0b0b);
     const alloy = finish(0xc8ccd0, 76, .18);
     const steel = finish(0x565960, 48, .1);
     const amber = finish(0xff8411, 54);
-    const tail = finish(0xed1717, 62);
+    const tail = finish(0xa6101d, 62);
     const lamp = finish(0xfff3cd, 66);
     lamp.emissive.setHex(0x82735e);
     const sides = [-1, 1];
@@ -958,6 +1069,7 @@
     const section=shape ? coachwork(car.id,shape,palette,tools)
       : classicBody({compact,front,back,belt,width,hubY,axles,sides},palette,tools);
     if(racing) raceNumbers(car,face,section,paint,black,lamp);
+    else rearBadge(car.id,tools,palette);
     box(black,0,.19,0,1.51,.13,back-front-.11);
     // Shallow underside relief, batched into the existing finishes. These
     // parts stay inside the sills and above the bottom of the splitter.
@@ -1058,7 +1170,8 @@
     }
     body.scale.setScalar(1/scale);
     model.scale.setScalar(scale);
-    model.setBraking = active => tail.emissive.setHex(active ? 0xf21e08 : 0x320300);
+    model.setBraking = active => tail.emissive.setHex(active ? 0xff421b : 0x1a0103);
+    model.setBraking(false);
     return model;
   }
   root.StuntExCarModel = buildCar;

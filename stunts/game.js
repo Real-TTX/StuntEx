@@ -229,8 +229,10 @@
       if (this.mode === 'replay') { this.updateReplay(dt); return; }
       if (this.mode === 'countdown') {
         this.count -= dt;
-        this.hud.msg(this.count > 0.2 ? String(Math.ceil(this.count - 0.2)) : 'GO');
-        if (this.count <= 0) { this.mode = 'drive'; this.hud.msg(''); }
+        if (this.count <= 0) {
+          this.mode = 'drive';
+          this.hud.msg('GO');
+        } else this.hud.msg(String(Math.min(3, Math.ceil(this.count))));
       }
       const driving = this.mode === 'drive';
       const inp = driving ? this.input() : { steer: 0, throttle: 0, brake: 1, reverse: false };
@@ -247,7 +249,11 @@
         if (driving) this.afterPhysicsStep?.(DT);
         this.acc -= DT;
       }
-      if (driving) this.time += dt;
+      if (driving) {
+        // Keep green visible briefly on the race clock so pausing freezes it.
+        if (this.count <= 0 && this.time < .55 && this.time + dt >= .55) this.hud.msg('');
+        this.time += dt;
+      }
       // record at 30 Hz for replays
       if (!this.practice && this.mode !== 'countdown' &&
           (this.rec.length === 0 || this.time - this.rec[this.rec.length - 1].t >= 1 / 30)) this.rec.push(this.snapshot());

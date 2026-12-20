@@ -104,7 +104,7 @@
     if (sequential) {
       root.StuntExRaceDash({ deck, fixed, panel, surface });
     } else {
-      root.StuntExRoadDash({ deck, fixed, panel, surface, cluster, pod, needles, mesh, group });
+      root.StuntExRoadDash({ deck, fixed, panel, surface, cluster, pod, needles, casting, group });
       pod.finish();
     }
     fixed.finish();
@@ -119,7 +119,7 @@
           if (exterior && screen.kind === 'trip') continue;
           const rev = Math.min(1, panel.rpm / panel.limit);
           const key = screen.kind === 'trip' ? Math.floor(panel.lastTick * 10) + '/' + Math.ceil(rev * 14)
-            : [panel.speed, panel.gear, panel.pulse > .28, Math.ceil(rev * 32)].join('/');
+            : [panel.speed, panel.gear, panel.pulse > .28, panel.upshift, Math.ceil(rev * 32)].join('/');
           if (screen.key !== key) { screen.draw(); screen.key = key; }
         }
       }
@@ -138,9 +138,37 @@
     scene.add(new T.HemisphereLight(0xfff9f1, 0x9cadbe, .79), key, rim);
     camera.position.fromArray(position);
     camera.lookAt(0, 0, 0);
+    // A soft contact shadow behind the inset keeps dark edges readable
+    // over asphalt and painted kerbs. No render target or shadow map.
+    const shadow = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      vertexShader: `
+        varying vec2 offset;
+        void main() {
+          offset = uv * 2.0 - 1.0;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        varying vec2 offset;
+        void main() {
+          vec2 d = offset * offset;
+          float alpha = 1.0 - smoothstep(0.10, 0.96, dot(d, d));
+          gl_FragColor = vec4(0.012, 0.018, 0.032, 0.54 * alpha);
+        }`
+    }));
+    shadow.name = 'Instrument shadow';
+    shadow.quaternion.copy(camera.quaternion);
+    shadow.position.copy(camera.position).multiplyScalar(-.3);
+    shadow.translateY(-height * .08);
+    shadow.scale.set(width * 1.57, height * 1.52, 1);
+    scene.add(shadow);
     let previous;
     return {
       scene, camera,
+      dispose() {
+        shadow.geometry.dispose();
+        shadow.material.dispose();
+      },
       draw(renderer, display, slot, assembly) {
         if (assembly.parent !== scene) scene.add(assembly);
         if (previous !== slot) {
@@ -348,6 +376,8 @@
     destroy() {
       if (!this.scene) return;
       this.mountCockpit();
+      this.meterView?.dispose();
+      this.gateView?.dispose();
       this.meterView = this.gateView = null;
       const resources = new Set();
       this.scene.traverse(obj => {

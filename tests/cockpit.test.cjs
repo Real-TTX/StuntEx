@@ -11,6 +11,21 @@ function vehicle(info, manual) {
   return { modelId: info.id, spec, manual, kmh: 124, rpm: 4350, gear: 1, steer: .12 };
 }
 
+test('upshift cues use each engine’s actual shift point and only appear with a higher manual gear available', () => {
+  for (const info of StuntExCars) {
+    const panel = new StuntExCockpit(), car = vehicle(info, true);
+    const point = car.spec.upshiftRpm;
+    for (const [manual, gear, rpm, expected] of [
+      [true, 1, point - 1, false], [true, 1, point, true], [true, 1, point - 1, false],
+      [true, info.gears - 1, point, true], [true, info.gears, point, false],
+      [true, -1, point, false], [true, 0, point, false], [false, 1, point, false]
+    ]) {
+      panel.update(Object.assign(car, { manual, gear, rpm }), 1);
+      assert.equal(panel.upshift, expected, info.id + ' ' + gear + ' at ' + rpm);
+    }
+  }
+});
+
 test('manual selectors traverse neutral, use separate reverse slots and reset when a replay rewinds', () => {
   for (const info of StuntExCars.filter(v => !v.sequential)) {
     const panel = new StuntExCockpit(), car = vehicle(info, true);
@@ -84,7 +99,8 @@ function context() {
   const gradient = { addColorStop() {} };
   const labels = [];
   const c = { labels, depth: 0, save() { this.depth++; }, restore() { this.depth--; },
-    createLinearGradient() { return gradient; }, fillText(label) { labels.push(label); } };
+    createLinearGradient() { return gradient; }, createRadialGradient() { return gradient; },
+    fillText(label) { labels.push(label); } };
   for (const method of ['beginPath', 'closePath', 'arc', 'clip', 'rect', 'roundRect',
     'clearRect', 'fillRect', 'fill', 'stroke', 'setLineDash', 'moveTo', 'lineTo', 'bezierCurveTo',
     'quadraticCurveTo', 'transform', 'rotate', 'scale', 'translate', 'drawImage']) c[method] = () => {};
@@ -258,10 +274,35 @@ test('exterior cameras share the 3D instruments and shifter through shifts, resi
     views.length = 0;
     cabin.renderInstruments(renderer, desktop);
     assert.equal(views.length, manual && !info.sequential ? 2 : 1);
+    if (manual) {
+      // The RPM display rounds to steps of 25. Check that the shift light
+      // still repaints as the raw engine speed crosses the threshold.
+      car.rpm = car.spec.upshiftRpm - 1;
+      panel.update(car, 4);
+      cabin.renderInstruments(renderer, desktop);
+      const rounded = panel.rpm;
+      let lcd;
+      gauges.traverse(obj => {
+        const map = obj.material?.map;
+        if (map?.image.getContext('2d').labels.includes(car.kmh)) lcd = map;
+      });
+      const version = lcd.version;
+      car.rpm++;
+      panel.update(car, 4.01);
+      cabin.renderInstruments(renderer, desktop);
+      assert.equal(panel.rpm, rounded);
+      assert.ok(lcd.version > version, info.id);
+    }
     let disposed = 0;
+    const viewsWithShadow = [cabin.meterView, cabin.gateView].filter(Boolean);
+    for (const view of viewsWithShadow) {
+      const shadow = view.scene.getObjectByName('Instrument shadow');
+      shadow.geometry.addEventListener('dispose', () => ++disposed);
+      shadow.material.addEventListener('dispose', () => ++disposed);
+    }
     part.getObjectByProperty('isMesh', true).geometry.addEventListener('dispose', () => ++disposed);
     cabin.destroy();
-    assert.equal(disposed, 1);
+    assert.equal(disposed, 1 + viewsWithShadow.length * 2);
     panel.destroy();
   }
 });

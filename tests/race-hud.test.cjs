@@ -28,6 +28,11 @@ for (const [width, height, safe] of [
           assert.ok(key.x + key.w <= width - safe.right && key.y + key.h <= height - safe.bottom, key.id);
         }
         const parts = [...buttons, times, roster, mirror, map, meter, shift].filter(Boolean);
+        const grid = layout({ width, height, safe, touch: true, inside, manual, sequential,
+          replay: false, reset: false, racers: 5 });
+        assert.ok(grid.lights.w >= 110);
+        for (const other of [grid.mirror, grid.times, grid.roster, grid.map, ...grid.buttons].filter(Boolean))
+          assert.ok(!overlaps(grid.lights, other), JSON.stringify({ lights: grid.lights, other }));
         for (const [i, a] of parts.entries()) {
           for (const b of parts.slice(i + 1)) assert.ok(!overlaps(a, b), JSON.stringify({ a, b }));
         }
@@ -56,6 +61,32 @@ test('a narrow window reserves room for the cluster below the car even without t
 test('replays keep the camera and pause controls but disable the pedals', () => {
   const view = layout({ width: 844, height: 390, safe: notch, touch: true, manual: true, replay: true });
   assert.deepEqual(view.buttons.map(b => b.id), ['camera', 'pause']);
+});
+
+test('green and throttle unlock together and the start signal clears on the race clock', () => {
+  let signal, throttle;
+  const game = {
+    mode: 'countdown', count: 3.2, time: 0, acc: 0, rec: [],
+    hud: { msg: message => { signal = message; } },
+    car: { pos: [0, 0, 0], tumble: true, step(dt, input) { throttle = input.throttle; } },
+    input: () => ({ throttle: 1 }), snapshot() { return { t: this.time }; }
+  };
+  const advance = steps => {
+    for (let i = 0; i < steps; i++) StuntsGame.Game.prototype.update.call(game, 1 / 60);
+  };
+  for (const [steps, message] of [[6, '3'], [72, '2'], [108, '1']]) {
+    advance(steps);
+    assert.equal(signal, message);
+    assert.equal(throttle, 0);
+    assert.equal(game.time, 0);
+  }
+  advance(8);
+  assert.equal(signal, 'GO');
+  assert.equal(throttle, 1);
+  advance(24);
+  assert.equal(signal, 'GO');
+  advance(10);
+  assert.equal(signal, '');
 });
 
 test('the game processes touch before reverse selection and preserves keyboard input', () => {

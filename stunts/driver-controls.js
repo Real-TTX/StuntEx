@@ -104,16 +104,19 @@
 
   // Printed legends, the badge and the digital displays are the only
   // textures. They sit on their respective physical parts, including knobs.
-  function display(parent, x, y, z, w, h, width, height, paint) {
+  function display(parent, x, y, z, w, h, width, height, paint, decal = !!paint) {
     const T = root.THREE;
     const canvas = document.createElement('canvas');
-    canvas.width = width; canvas.height = height;
+    // Power-of-two textures can be minified even on WebGL 1. Blend the
+    // ink at oblique angles so small labels keep their antialiased edges.
+    canvas.width = T.MathUtils.ceilPowerOfTwo(width);
+    canvas.height = T.MathUtils.ceilPowerOfTwo(height);
     const context = canvas.getContext('2d');
+    context.scale(canvas.width / width, canvas.height / height);
     const map = new T.CanvasTexture(canvas);
-    map.generateMipmaps = false;
-    map.minFilter = T.LinearFilter;
+    map.anisotropy = 2;
     const mesh = new T.Mesh(new T.PlaneGeometry(w, h),
-      new T.MeshBasicMaterial({ map, alphaTest: .38, toneMapped: false }));
+      new T.MeshBasicMaterial({ map, transparent: decal, depthWrite: !decal, toneMapped: false }));
     mesh.position.set(x, y, z);
     parent.add(mesh);
     if (paint) paint(context);
@@ -128,6 +131,14 @@
   }
   function rect(c, x, y, w, h, color) {
     c.fillStyle = color; c.fillRect(x, y, w, h);
+  }
+
+  function glass(c, w, h, highlight, base) {
+    const fill = c.createLinearGradient(0, 0, w * .18, h);
+    fill.addColorStop(0, highlight);
+    fill.addColorStop(.55, base);
+    fill.addColorStop(1, '#05080b');
+    return fill;
   }
 
   // Sweep a closed, slightly oval grip with palm swells and thumb rests.
@@ -356,10 +367,13 @@
     const bezelY = prototype ? 11 : 9;
     parts.pad(0, bezelY, 5, 181, 108, 6, 8, steel, polished);
     parts.pad(0, bezelY, 11, 177, 104, 3, 7, black);
-    const screen = display(parts.node, 0, bezelY, 15.8, 171, 98, 448, 256);
+    const screen = display(parts.node, 0, bezelY, 15.6, 171, 98, 512, 256);
+    const lcd = glass(screen.context, 512, 256, prototype ? '#482631' : '#114255',
+      prototype ? '#190f18' : '#071a24');
     const badgeY = prototype ? -58 : -54;
-    display(parts.node, 0, badgeY, prototype ? 7.6 : 5.65, 110, 16, 320, 52, c => {
-      text(c, panel.name, 160, 26, 43, prototype ? '#ff6044' : '#f5f2e7', 'italic 900');
+    parts.pad(0, badgeY, 4.5, 116, 17, 2, 4, black, matte, .8);
+    display(parts.node, 0, badgeY, 7.5, 110, 16, 320, 52, c => {
+      text(c, panel.name, 160, 26, 44, prototype ? '#ff7968' : '#f5f2e7', 'italic 900');
     });
 
     for (const sign of [-1, 1]) {
@@ -376,24 +390,26 @@
         const a = curve.getPointAt((i + .4) / 28), b = curve.getPointAt((i + 1) / 28);
         parts.bar([a.x, a.y, a.z + 16.8], [b.x, b.y, b.z + 16.8], .86, panel.accent, matte, 5);
       }
-      parts.bolt(76 * sign, 71, 5);
+      parts.bolt(73 * sign, 71, 5);
       parts.bolt(67 * sign, badgeY, 5);
       const x = sign * 111;
       button(parts, x, 35, sign > 0 ? 0x24b873 : 0xe43429);
       button(parts, x + sign * 11, 5, sign > 0 ? 0xf2bc2e : 0x3f7be7, 7.5);
       button(parts, x - sign * 9, 7, prototype ? 0xc72d22 : 0xe5e6e5, 6);
       rotary(parts, x, -27, sign > 0 ? panel.accent : 0x2977e6, sign * .7);
-      // The paddles extend beyond the grips. A steep shoulder and an actual
-      // hinge make the motion legible from a head-on camera as well.
+      // The shoulder curves behind the grip and returns above it, keeping
+      // the hinge and blade visually connected from either camera.
+      parts.bar([x, 6, -23], [x, 38, -23], 7, steel, polished);
       const paddle = group(parts.node, sign < 0 ? 'Downshift' : 'Upshift');
       const plate = new Parts(paddle, true);
       paddle.position.set(sign * 116, 22, -25);
-      const outline = shape(T, [[0, 5], [53 * sign, 36], [83 * sign, 43], [83 * sign, -24],
-        [58 * sign, -13], [50 * sign, -2], [0, -7]]);
-      plate.solid(outline, 0, 0, 0, 5, 2, 0x838991, polished);
-      plate.pad(sign * 75, 15, 7, 18, 38, 1, 5, black);
-      plate.bar([sign * 69, 15, 10], [sign * 81, 15, 10], 2, panel.accent, illuminated);
-      if (sign > 0) plate.bar([sign * 75, 9, 10], [sign * 75, 21, 10], 2, panel.accent, illuminated);
+      const outline = shape(T, [[-7 * sign, 10], [18 * sign, 49], [65 * sign, 54],
+        [83 * sign, 48], [83 * sign, -20], [61 * sign, -15], [46 * sign, 6], [0, -9]]);
+      plate.solid(outline, 0, 0, 0, 5, 2, 0x9ca5ae, polished);
+      plate.pad(sign * 72, 17, 7, 21, 47, 1, 5, black);
+      plate.bar([sign * 64, 17, 10], [sign * 80, 17, 10], 2.6, panel.accent, illuminated);
+      if (sign > 0) plate.bar([sign * 72, 9, 10], [sign * 72, 25, 10], 2.6, panel.accent, illuminated);
+      plate.bar([sign * 29, 46, 7], [sign * 71, 48, 7], 1.8, steel, matte);
       plate.build();
       paddles.push({ sign, paddle });
     }
@@ -405,35 +421,39 @@
         paddle.rotation.z = -sign * pull * .23;
         paddle.position.y = 22 - pull * 4;
       }
-      const key = state.speed + '/' + state.gear + '/' + state.rpm + '/' + (state.pulse > .54);
+      const key = [state.speed, state.gear, state.rpm, state.pulse > .54, state.upshift].join('/');
       if (key === previous) return;
       previous = key;
-      const c = screen.context, t = state.rpm / state.limit, accent = prototype ? '#ff483c' : '#ffe442';
-      rect(c, 0, 0, 448, 256, prototype ? '#170e15' : '#071a24');
+      const c = screen.context, t = state.rpm / state.limit;
+      rect(c, 0, 0, 512, 256, lcd);
+      // Hold the shift signal steady, including when a replay is paused.
+      rect(c, 5, 5, 502, 34, state.upshift ? '#ae1c19' : '#080e15');
       for (let i = 0; i < 18; ++i) {
         const color = i >= 14 ? '#ff3c31' : i > 8 ? '#ffda40' : '#44ffad';
-        rect(c, 9 + i * 24, 9, 19, 20, t > .45 + i * .028 ? color : '#384247');
+        const signal = i >= 7 && i < 11 ? '#fffde3' : '#ff4534';
+        rect(c, 12 + i * 27.4, 10, 22, 24, state.upshift ? signal : t > .45 + i * .028 ? color : '#2f3941');
       }
       if (prototype) {
-        rect(c, 163, 46, 122, 172, '#df2721');
-        text(c, state.label, 224, 139, 158);
+        rect(c, 190, 48, 132, 170, state.upshift ? '#ffea97' : '#de281e');
+        text(c, state.label, 256, 138, 158, state.upshift ? '#380e12' : '#ffffff', '900');
         // Keep the figures tall on small screens. Condense only readings
         // that would cross the gear indicator, including five-digit revs.
-        text(c, state.speed, 81, 111, 121, '#ffffff', '900', 147);
-        text(c, 'KM/H', 81, 191, 28, '#cad5df');
-        text(c, state.rpm, 366, 112, 82, '#ffe2d9', 'bold', 148);
-        text(c, 'RPM', 366, 191, 28, '#cad5df');
-        rect(c, 13, 230, 420, 10, '#451a1b');
-        rect(c, 13, 230, 420 * Math.min(1, t), 10, accent);
+        text(c, state.speed, 95, 111, 121, '#ffffff', '900', 171);
+        text(c, 'KM/H', 95, 191, 31, '#d7e4ea');
+        text(c, state.rpm, 417, 112, 92, '#fff0d9', 'bold', 171);
+        text(c, 'RPM', 417, 191, 31, '#d7e4ea');
+        rect(c, 12, 229, 488, 13, '#451a1b');
+        rect(c, 12, 229, 488 * Math.min(1, t), 13, '#ff483c');
       } else {
-        rect(c, 276, 43, 3, 203, '#6b8291');
-        rect(c, 10, 178, 266, 3, '#6b8291');
-        text(c, state.speed, 140, 96, 114, '#f2fffc', 'italic 900');
-        text(c, 'KM/H', 140, 159, 22, '#ccdedf');
-        text(c, 'RPM', 53, 218, 24, '#8ee7fb');
-        text(c, state.rpm, 179, 218, 64, '#8ee7fb', 'bold', 178);
-        text(c, state.label, 363, 134, 181, state.pulse > .54 ? '#ffffff' : accent);
-        text(c, state.manual ? 'SEQ' : 'AUTO', 363, 226, 23, accent);
+        rect(c, 322, 47, 3, 199, '#7795a7');
+        rect(c, 10, 175, 312, 3, '#7795a7');
+        text(c, state.speed, 161, 98, 116, '#f2fffc', 'italic 900');
+        text(c, 'KM/H', 161, 157, 26, '#ccdedf');
+        text(c, 'RPM', 54, 218, 30, '#8ee7fb');
+        text(c, state.rpm, 205, 218, 72, '#9df4ff', 'bold', 212);
+        if (state.upshift) rect(c, 334, 48, 167, 154, '#de281e');
+        text(c, state.label, 417, 132, 181, state.upshift || state.pulse > .54 ? '#ffffff' : '#ffe442');
+        text(c, state.manual ? 'SEQ' : 'AUTO', 417, 228, 29, '#ffe442');
       }
       screen.map.needsUpdate = true;
     };
@@ -522,9 +542,12 @@
     const vintage = model === 'muscle' || model === 'roadster';
     const rally = model === 'rally';
     const racing = model === 'turbo' || model === 'apex';
+    // The sliding collar sits just above the milled lip at full tilt.
     knob.disc(0, 0, -3, 4, 33, alloy, polished, 18);
-    knob.disc(0, 0, 7, 5, 14, vintage ? alloy : black, polished);
-    knob.disc(0, 0, 21, 7, 5, alloy, polished);
+    knob.disc(0, 0, 5.2, 8, 2.4, black);
+    knob.disc(0, 0, 7.6, 6.7, 2.4, vintage ? alloy : steel, polished);
+    knob.disc(0, 0, 10, 5, 11, vintage ? alloy : black, polished);
+    knob.disc(0, 0, 20, 7, 5, alloy, polished);
     if (!manual) {
       if (vintage) {
         const color = model === 'muscle' ? 0xf0dec0 : 0x874223;
@@ -533,6 +556,7 @@
       } else if (racing) {
         knob.solid(shape(T, [[-19, 9], [19, 9], [24, 2], [15, -9], [-15, -9], [-24, 2]]),
           0, 0, 23, 16, 2, black);
+        knob.pad(0, -5, 41, 25, 2, 1, 1, alloy, polished, .35);
         knob.pad(0, 2, 41, 31, 4, 1, 1, lamp, illuminated, .3);
       } else {
         knob.pad(0, 0, 23, 38, 17, 15, 5, rally ? 0x103870 : leather, matte, 2);
@@ -542,15 +566,16 @@
     }
     if (vintage || model === 'apex') {
       const color = model === 'muscle' ? 0xffe6be : model === 'roadster' ? 0xa65726 : 0x414951;
-      knob.add(new T.SphereGeometry(14, 20, 12).translate(0, 0, 34), color, polished);
-      knob.disc(0, 0, 44, 9.5, 3, vintage ? alloy : lamp, polished);
-      knob.disc(0, 0, 47, 8, 1.5, black);
-      return 48.5;
+      knob.add(new T.SphereGeometry(15, 24, 14).translate(0, 0, 34), color, polished);
+      knob.disc(0, 0, 44, 11.5, 4, vintage ? alloy : lamp, polished);
+      knob.disc(0, 0, 48, 9.7, 1.6, black);
+      return 49.6;
     }
     const top = rally ? 46 : 41;
     knob.disc(0, 0, 23, 11, top - 23, rally ? 0x154997 : leather, matte, rally ? 12 : 8);
     knob.disc(0, 0, top - 9, 11.6, 5, lamp, polished, 12);
-    knob.disc(0, 0, top, 10, 2, black, matte);
+    knob.disc(0, 0, top, 11, .8, steel, polished);
+    knob.disc(0, 0, top + .8, 9.7, 1.2, black, matte);
     return top + 2;
   }
 
@@ -573,7 +598,7 @@
       const reflection = .83 + .22 * Math.sin((y - x * .26) * .072) + .1 * y / 75;
       const edge = normals.getZ(i) < .95;
       const cutout = edge && Math.abs(x) < 52 && Math.abs(y) < 47;
-      const light = edge ? .94 + .42 * normals.getY(i) : reflection;
+      const light = edge ? .87 + .44 * normals.getY(i) - .22 * normals.getX(i) : reflection;
       const color = cutout ? lip : surface;
       brush.set([color.r * light, color.g * light, color.b * light], i * 3);
     }
@@ -583,23 +608,31 @@
     // gear readout mean both manual and automatic shifts stay legible.
     parts.pad(0, 0, .1, 108, 93, .3, 5, 0x020202, matte, 0);
     const lightFace = model === 'roadster';
-    const ink = lightFace ? '#142a20' : '#ffffff';
-    display(parts.node, 0, 0, 4, 144, 144, 384, 384, c => {
+    const ink = lightFace ? '#10261c' : '#ffffff';
+    display(parts.node, 0, 0, 3.8, 144, 144, 384, 384, c => {
+      // Recessed numerals need a dark edge on the polished face. On the
+      // light ivory gate the engraving catches a pale highlight instead.
+      c.shadowColor = lightFace ? '#fff7de' : '#030508';
+      c.shadowOffsetY = 3;
+      c.shadowBlur = 3;
       if (manual) {
         for (const [gear, [x, y]] of Object.entries(panel.positions)) {
           if (gear === '0') continue;
           const reverse = gear === '-1';
-          text(c, reverse ? 'R' : gear, 192 + x * gateScale * 384 / 144, y < 0 ? 57 : 304,
-            54, reverse ? lightFace ? '#921909' : '#ffba82' : ink, '900');
+          text(c, reverse ? 'R' : gear, 192 + x * gateScale * 384 / 144, y < 0 ? 55 : 306,
+            y < 0 ? 65 : 56, reverse ? lightFace ? '#921909' : '#ffba82' : ink, '900');
         }
       } else {
-        for (const [i, label] of ['R', 'N', 'D'].entries()) text(c, label, 87, 192 + (i - 1) * 102, 62, ink, '900');
+        for (const [i, label] of ['R', 'N', 'D'].entries()) text(c, label, 86, 192 + (i - 1) * 97,
+          66, i ? ink : lightFace ? '#921909' : '#ffba82', '900');
       }
     });
     // The status window sits along the driver edge so the lever can lean
     // towards the dashboard in the upper slots without covering it.
-    parts.pad(0, -60, 3.5, 65, 18, 2, 4, black);
-    const readout = display(parts.node, 0, -60, 7, 63, 18, 192, 64);
+    parts.pad(0, -60, 3.5, 70, 19, 1, 4, style.rim, polished, .7);
+    parts.pad(0, -60, 4.7, 66, 17, 1.3, 3, black, matte, .6);
+    const readout = display(parts.node, 0, -60, 6.9, 62, 16, 256, 64);
+    const lcd = glass(readout.context, 256, 64, '#29333d', '#101319');
     if (!manual) {
       parts.pad(38, 0, 3, 21, 89, 3, 4, black);
       for (let i = 0; i < panel.count; i++) parts.pad(38, -32 + i * 16, 7, 14, 8, .8, 1, steel, matte, .4);
@@ -611,8 +644,8 @@
     knob.build();
     // In a forward gate the handle can obscure the printed digit when
     // viewed from above. Repeat the selected gear on the cap itself.
-    const cap = manual && display(stick, 0, 0, capHeight + .45, 15, 15, 64, 64);
-    const indicator = !manual && display(parts.node, 38, 0, 8.6, 18, 82, 64, 256);
+    const cap = manual && display(stick, 0, 0, capHeight + .35, 18, 18, 64, 64, null, true);
+    const indicator = !manual && display(parts.node, 38, 0, 8.6, 18, 82, 64, 256, null, true);
     let previous;
     return state => {
       const [x, y] = state.knob;
@@ -623,10 +656,10 @@
       previous = key;
       const c = readout.context;
       const color = state.pulse > .4 ? '#ffffff' : accent;
-      rect(c, 0, 0, 192, 64, '#070b11');
-      text(c, manual ? 'M' : 'A', 46, 34, 49);
-      rect(c, 89, 10, 4, 44, accent);
-      text(c, state.label, 142, 35, 60, color);
+      rect(c, 0, 0, 256, 64, lcd);
+      text(c, manual ? 'M' : 'A', 59, 34, 51);
+      rect(c, 117, 9, 5, 46, accent);
+      text(c, state.label, 186, 35, 67, color, '900');
       readout.map.needsUpdate = true;
       if (cap) {
         cap.context.clearRect(0, 0, 64, 64);

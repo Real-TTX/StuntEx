@@ -188,11 +188,11 @@
   const z = track.path.map(point => point[2]);
   const minX = Math.min(...x), maxX = Math.max(...x);
   const minZ = Math.min(...z), maxZ = Math.max(...z);
-  const scale = Math.min((map.width - 22) / Math.max(1, maxX - minX), (map.height - 18) / Math.max(1, maxZ - minZ));
+  const scale = Math.min((map.width - 28) / Math.max(1, maxX - minX), (map.height - 28) / Math.max(1, maxZ - minZ));
   const mapX = worldX => map.width / 2 + (worldX - (minX + maxX) / 2) * scale;
   const mapY = worldZ => map.height / 2 + (worldZ - (minZ + maxZ) / 2) * scale;
-  outline.strokeStyle = '#d4d7cd';
-  outline.lineWidth = 4;
+  outline.strokeStyle = '#06101c';
+  outline.lineWidth = 10;
   outline.lineJoin = 'round';
   outline.beginPath();
   track.path.forEach(([px, , pz], i) => {
@@ -201,16 +201,35 @@
   });
   outline.closePath();
   outline.stroke();
+  outline.lineWidth = 5;
+  outline.strokeStyle = '#b7d4e4';
+  outline.stroke();
+  const finish = track.checkpoints.at(-1);
+  if (finish && !practice) {
+    outline.save();
+    outline.translate(mapX(finish.x), mapY(finish.z));
+    outline.rotate(Math.atan2(finish.dx, -finish.dz));
+    for (let i = 0; i < 4; ++i) for (let j = 0; j < 2; ++j) {
+      outline.fillStyle = (i + j) % 2 ? '#f2fafb' : '#08121a';
+      outline.fillRect(i * 5 - 10, j * 5 - 5, 5, 5);
+    }
+    outline.restore();
+  }
   function drawMap(race, currentGate) {
     mapContext.clearRect(0, 0, map.width, map.height);
     mapContext.drawImage(courseMap, 0, 0);
     const gate = track.checkpoints[currentGate];
     if (!practice && gate) {
-      mapContext.fillStyle = '#ffcb70';
-      mapContext.fillRect(mapX(gate.x) - 4, mapY(gate.z) - 4, 8, 8);
+      mapContext.beginPath();
+      mapContext.arc(mapX(gate.x), mapY(gate.z), 7, 0, Math.PI * 2);
+      mapContext.fillStyle = '#0c1620';
+      mapContext.fill();
+      mapContext.lineWidth = 3.5;
+      mapContext.strokeStyle = '#ffd06a';
+      mapContext.stroke();
     }
-    const px = Math.max(8, Math.min(map.width - 8, mapX(race.car.pos[0])));
-    const py = Math.max(8, Math.min(map.height - 8, mapY(race.car.pos[2])));
+    const px = Math.max(14, Math.min(map.width - 14, mapX(race.car.pos[0])));
+    const py = Math.max(14, Math.min(map.height - 14, mapY(race.car.pos[2])));
     const occupied = [[px, py]];
     for (const rival of rivals) {
       const position = rival.model.position;
@@ -218,8 +237,8 @@
       // underlying cars. The line points back to the exact track position.
       const x = mapX(position.x), y = mapY(position.z);
       let u = x, v = y;
-      for (let k = 0; k < 24 && occupied.some(([a, b]) => (u - a) ** 2 + (v - b) ** 2 < 13 ** 2); k++) {
-        const r = 14 + Math.floor(k / 8) * 12;
+      for (let k = 0; k < 24 && occupied.some(([a, b], i) => (u - a) ** 2 + (v - b) ** 2 < (i ? 14 : 19) ** 2); k++) {
+        const r = 20 + Math.floor(k / 8) * 12;
         u = Math.max(7, Math.min(map.width - 7, x + Math.cos(k * Math.PI / 4) * r));
         v = Math.max(7, Math.min(map.height - 7, y + Math.sin(k * Math.PI / 4) * r));
       }
@@ -240,19 +259,27 @@
       mapContext.lineWidth = 2;
       mapContext.stroke();
     }
+    // At the vertical sides of a loop there is no horizontal heading.
+    // Use a dot there instead of letting the arrow flip as the car pitches.
+    const [dx, , dz] = race.car.local([0, 0, -1]);
+    mapContext.save();
+    mapContext.translate(px, py);
     mapContext.beginPath();
-    if (competing) {
-      mapContext.moveTo(px, py - 8);
-      mapContext.lineTo(px + 8, py);
-      mapContext.lineTo(px, py + 8);
-      mapContext.lineTo(px - 8, py);
+    if (dx * dx + dz * dz > .04) {
+      mapContext.rotate(Math.atan2(dx, -dz));
+      mapContext.moveTo(0, -12);
+      mapContext.lineTo(9, 9);
+      mapContext.lineTo(0, 5);
+      mapContext.lineTo(-9, 9);
       mapContext.closePath();
-    } else mapContext.arc(px, py, 5, 0, 2 * Math.PI);
-    mapContext.fillStyle = competing ? player.color : '#ff7554';
+    } else mapContext.arc(0, 0, 8, 0, 2 * Math.PI);
+    mapContext.fillStyle = competing ? player.color : '#ffd06a';
     mapContext.fill();
-    mapContext.strokeStyle = competing ? '#10171b' : '#fff4da';
-    mapContext.lineWidth = 2;
+    mapContext.strokeStyle = '#07121b';
+    mapContext.lineJoin = 'round';
+    mapContext.lineWidth = 3;
     mapContext.stroke();
+    mapContext.restore();
   }
   const data = { manual, menu, map, track: track.name, order: [] };
   const hud = {

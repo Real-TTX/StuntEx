@@ -80,7 +80,15 @@
     const chaseLift = meter && meter.x < w / 2 + h * .2
       ? Math.max(0, Math.round(h * .78 - Math.min(meter.y, shift?.y ?? h))) : 0;
     const bannerY = Math.max(top + 6, mirror ? mirror.y + mirror.h + 12 : small ? top + clockH + listH + 9 : top);
-    return { compact, buttons, times, roster, mirror, map, deck: deckBox, meter, shift, chaseLift, bannerY };
+    // On short landscape screens the lights sit below the mirror but
+    // can still share a row with the standings and the course map.
+    const tower = roster || times;
+    const lightLeft = bannerY < tower.y + tower.h + 4 ? tower.x + tower.w + 6 : l;
+    const lightRight = map.x - 6;
+    const lightW = Math.min(compact ? 144 : 218, lightRight - lightLeft);
+    const lightX = clamp((l + r - lightW) / 2, lightLeft, lightRight - lightW);
+    const lights = box(lightX, bannerY, lightW, compact ? 37 : 54);
+    return { compact, buttons, times, roster, mirror, map, deck: deckBox, meter, shift, chaseLift, bannerY, lights };
   }
 
   function rounded(c, x, y, w, h, radius, fill, stroke, weight = 1) {
@@ -104,6 +112,22 @@
   function face(c, w, h) {
     rounded(c, .5, .5, w - 1, h - 1, 7, gradient(c, h, 'rgba(27,42,53,.95)', 'rgba(9,18,26,.92)'), '#81919a');
   }
+  // The cut corners, inset edge and top highlight tie the timing tower,
+  // course monitor and camera controls together. Each tile owns its clip.
+  function housing(c, w, h, pressed = false, focus = false, fill) {
+    const cut = Math.min(8, Math.floor(h / 4));
+    c.beginPath();
+    c.moveTo(cut, 0); c.lineTo(w, 0); c.lineTo(w, h - cut);
+    c.lineTo(w - cut, h); c.lineTo(0, h); c.lineTo(0, cut); c.closePath();
+    c.clip();
+    c.fillStyle = fill || (pressed ? mint : gradient(c, h, '#1a2a37f7', '#08121bee'));
+    c.fill();
+    c.strokeStyle = focus ? white : pressed ? '#c3fff4' : '#859faf95';
+    c.lineWidth = focus ? 5 : 2;
+    c.stroke();
+    c.fillStyle = '#ffffff19';
+    c.fillRect(cut, 1, w - cut - 1, 1);
+  }
   function label(c, text, x, y, size, color = white, align = 'left', weight = 'bold', font = sans, maxWidth) {
     c.fillStyle = color;
     c.font = weight + ' ' + size + 'px ' + font;
@@ -117,13 +141,66 @@
     }
     c.fillText(text, x, y);
   }
+  // Keep the hundredths on the same baseline in a smaller size. Reserve
+  // their width even on a narrow phone with a multi-minute best time.
+  function stopwatch(c, clock, x, y, size, width) {
+    const [main, hundredths] = clock.split(',');
+    const fraction = hundredths ? ',' + hundredths : '';
+    const font = n => 'bold ' + n + 'px ' + sans;
+    c.save();
+    c.translate(x, y);
+    c.textAlign = 'left';
+    c.textBaseline = 'alphabetic';
+    const small = font(Math.round(size * .72));
+    c.font = small;
+    const tail = c.measureText(fraction).width;
+    c.font = font(size);
+    const lead = c.measureText(main).width;
+    if (lead + tail > width) c.scale(width / (lead + tail), 1);
+    c.fillStyle = white;
+    c.fillText(main, 0, 0);
+    c.font = small;
+    c.fillStyle = '#bacfdc';
+    c.fillText(fraction, lead, 0);
+    c.restore();
+  }
+  function startLights(c, w, h, msg) {
+    housing(c, w, h);
+    const go = msg === 'Los!';
+    const radius = Math.min(w * .084, h * .34);
+    const y = h / 2;
+    for (let i = 0; i < 3; i++) {
+      const on = go || i < 4 - Number(msg);
+      const x = w * (.14 + i * .207);
+      const glass = c.createRadialGradient(x, y - radius * .4, 0, x, y, radius);
+      glass.addColorStop(0, !on ? '#475768' : go ? '#eaffda' : '#fff3ba');
+      glass.addColorStop(.52, !on ? '#253444' : go ? '#4bf9ad' : '#ff5735');
+      glass.addColorStop(1, !on ? '#10171e' : go ? '#0ab76a' : '#dc1519');
+      c.beginPath();
+      c.arc(x, y, radius, 0, 2 * Math.PI);
+      c.lineWidth = 3;
+      c.strokeStyle = '#02080c';
+      c.stroke();
+      c.fillStyle = glass;
+      if (on) {
+        c.shadowBlur = radius * .8;
+        c.shadowColor = go ? '#16ff89' : '#ff3916';
+      }
+      c.fill();
+      c.shadowBlur = 0;
+    }
+    c.fillStyle = '#ffffff38';
+    c.fillRect(Math.round(w * .68), h * .2, 1, h * .6);
+    label(c, msg, w * .835, h * .54, go ? Math.min(w * .117, h * .49) : h * .73,
+      go ? mint : white, 'center', 'italic bold');
+  }
   function tileButton(c, { id, w, h }, pressed, focus) {
     const gas = id === 'gas', brake = id === 'brake', arrow = id === 'left' || id === 'right';
     const pedal = gas || brake;
     const bright = pressed || gas;
-    const base = pressed ? (brake ? '#ff8264' : mint) : gas ? amber : 'rgba(15,28,37,.90)';
-    rounded(c, 1, 1, w - 2, h - 2, 10, base, focus ? white : pressed ? white : gas ? '#ffe4a3' : '#93a3ab', focus ? 3 : 1.5);
-    rounded(c, 3, 3, w - 6, h - 7, 8, gradient(c, h, '#ffffff20', '#ffffff00'));
+    const fill = pressed && brake ? '#ff8264' : gas && !pressed ? gradient(c, h, '#ffe4a0', '#ffbc49') : null;
+    housing(c, w, h, pressed, focus, fill);
+    if (pressed) c.translate(0, 1);
     const ink = bright ? dark : white;
     c.lineCap = c.lineJoin = 'round';
     c.lineWidth = 2;
@@ -145,11 +222,13 @@
       for (let i = -2; i <= 2; i++) c.fillRect(x - 1.5 + i * w * .13, 9, 3, h * .22);
       label(c, gas ? 'GAS' : 'BREMSE', x, h * .635, clamp(w * .19, 10, 15), ink, 'center');
     } else if (id === 'camera') {
-      rounded(c, x - 11, y - 7, 22, 16, 3, null, ink, 2);
-      c.fillRect(x - 5, y - 10, 10, 3);
-      c.beginPath(); c.arc(x, y + 1, 4.5, 0, Math.PI * 2); c.stroke();
+      rounded(c, x - 12, y - 7, 24, 17, 3, null, ink, 2);
+      rounded(c, x - 6, y - 10, 12, 3, 1, ink);
+      c.beginPath(); c.arc(x, y + 1.5, 5, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = pressed ? dark : amber;
+      c.fillRect(x + 7, y - 4, 2, 2);
     } else if (id === 'pause') {
-      for (const i of [-1, 1]) rounded(c, x - 2.5 + 5 * i, y - 8, 5, 16, 1, ink);
+      for (const i of [-1, 1]) rounded(c, x - 3 + 5 * i, y - 9, 6, 18, 1, ink);
     } else if (id === 'handbrake') {
       const icon = x - (w < 110 ? 33 : 38);
       c.beginPath(); c.arc(icon, y, 8, 0, Math.PI * 2); c.stroke();
@@ -259,44 +338,84 @@
       const { compact, times, roster } = this.slots;
       const { track, order, clock, best, practice, replay, gates } = data;
       const rank = order.find(row => row.driver.id === 'player')?.rank;
-      const pad = compact ? 9 : 13;
-      this.tile('times', times, [track, clock, best, rank, gates, practice, replay].join('/'), (c, w, h) => {
-        face(c, w, h);
-        rounded(c, 1, 7, 3, h - 14, 1, amber);
+      const pad = compact ? 8 : 12;
+      this.tile('times', times, [track, clock, best, rank, order.length, gates, practice, replay].join('/'), (c, w, h) => {
+        housing(c, w, h);
+        const head = compact ? 20 : 27;
+        const unit = compact ? 3 : 4;
+        c.fillStyle = '#c9e6ff0b';
+        c.fillRect(1, 1, w - 2, head - 1);
+        c.fillStyle = '#a9c6d22b';
+        c.fillRect(1, head, w - 2, 1);
+        c.fillStyle = amber;
+        const flag = Math.round((head - 3 * unit) / 2);
+        for (let j = 0; j < 3; j++) for (let i = j % 2; i < 4; i += 2)
+          c.fillRect(pad + i * unit, flag + j * unit, unit, unit);
+        const titleX = pad + 4 * unit + 6;
+        const title = practice || (replay ? 'Replay' : track);
+        const badge = rank ? (compact ? 49 : 68) : 0;
+        label(c, title.toUpperCase(), titleX, Math.round(head / 2) + 1, compact ? 10 : 12,
+          white, 'left', 'italic bold', sans, w - titleX - badge - pad);
         if (practice) {
-          label(c, practice.toUpperCase(), pad, h * .31, compact ? 10 : 11, amber, 'left', 'bold', sans, w - pad * 2);
-          label(c, track, pad, h * .68, compact ? 14 : 18, white, 'left', 'bold', sans, w - pad * 2);
+          label(c, track, pad, Math.round((head + h) / 2) + 1, compact ? 14 : 18, white, 'left', 'bold', sans, w - pad * 2);
           return;
         }
-        const title = replay ? 'REPLAY' : track.toUpperCase();
-        const badge = rank ? (compact ? 46 : 61) : 0;
-        label(c, title, pad, h * .245, compact ? 10 : 12, grey, 'left', 'bold', sans, w - pad * 2 - badge);
         if (rank) {
-          rounded(c, w - badge - 6, 5, badge, compact ? 17 : 22, 3, amber);
-          label(c, rank + ' / ' + order.length, w - 6 - badge / 2, compact ? 14 : 17, compact ? 12 : 15, dark, 'center');
+          c.beginPath();
+          c.moveTo(w - badge + 7, 0); c.lineTo(w, 0);
+          c.lineTo(w, head); c.lineTo(w - badge, head);
+          c.fillStyle = gradient(c, head, '#ffe3a1', '#ffbc4c');
+          c.fill();
+          label(c, rank + ' / ' + order.length, Math.round(w - badge / 2) + 2, Math.round(head / 2) + 1,
+            compact ? 13 : 17, dark, 'center', 'italic bold');
         }
-        label(c, clock, pad, h * .65, compact ? 19 : 29, white, 'left', 'bold', mono);
-        if (!rank && best) {
-          label(c, 'BESTE', w - pad, h * .49, compact ? 8 : 10, grey, 'right');
-          label(c, best, w - pad, h * .76, compact ? 11 : 14, mint, 'right', 'bold', mono);
-        } else {
-          label(c, 'TORE', w - pad, h * .55, compact ? 8 : 10, grey, 'right');
-          label(c, gates, w - pad, h * .79, compact ? 11 : 14, mint, 'right', 'bold', mono);
+        const record = !rank && best;
+        const metric = record || gates;
+        const size = compact ? 12 : 16;
+        const metricWidth = Math.max(compact ? 44 : 60, Math.ceil(metric.length * size * .62));
+        const baseline = h - (compact ? 9 : 13);
+        stopwatch(c, clock, pad, baseline, compact ? 23 : 35, w - pad * 2 - metricWidth - 4);
+        label(c, record ? 'BESTE' : 'TORE', w - pad, head + (compact ? 8 : 12),
+          compact ? 8 : 10, grey, 'right');
+        label(c, metric, w - pad, baseline - (compact ? 4 : 5), size, mint, 'right', 'bold', mono);
+        const [passed, total] = gates.split('/');
+        if (total > 0) {
+          const length = w - 2 * pad, y = h - (compact ? 4 : 6);
+          c.fillStyle = '#4c626e';
+          c.fillRect(pad, y, length, 2);
+          c.fillStyle = mint;
+          c.fillRect(pad, y, Math.round(length * clamp(passed / total, 0, 1)), 2);
         }
       });
       if (roster) this.tile('roster', roster, order.map(o => o.driver.id + o.rank + o.finishTime).join('/'), (c,w,h) => {
-        face(c, w, h);
+        housing(c, w, h);
         order.forEach(({ driver, rank, finishTime, model }, i) => {
           const x = compact ? Math.round(i * w / order.length + w / order.length / 2) : 38;
           const y = compact ? h / 2 : 16 + i * 22;
           const me = driver.id === 'player';
-          if (!compact) label(c, rank, 13, y, 12, grey, 'center', 'bold', mono);
-          rounded(c, x - 12, y - 7, 24, 14, 3, driver.color);
-          label(c, me ? 'DU' : driver.number, x, y + .5, 11, dark, 'center', 'bold');
+          if (!compact) {
+            if (me || i % 2) {
+              c.fillStyle = me ? '#ffc86328' : '#cbe5fd0d';
+              c.fillRect(1, y - 11, w - 2, 22);
+            }
+            if (me) {
+              c.fillStyle = amber;
+              c.fillRect(1, y - 11, 3, 22);
+            }
+            label(c, rank, 14, y, 13, me ? amber : grey, 'center', 'italic bold');
+          }
+          rounded(c, x - 12, y - 7, 24, 14, 2, driver.color);
+          if (me && !compact) {
+            // Echo the player's heading arrow on the map.
+            c.fillStyle = dark;
+            c.beginPath();
+            c.moveTo(x, y - 5); c.lineTo(x + 5, y + 5); c.lineTo(x, y + 3); c.lineTo(x - 5, y + 5);
+            c.fill();
+          } else label(c, me ? 'DU' : driver.number, x, y + 1, 11, dark, 'center', 'bold');
           if (compact) return;
-          label(c, driver.name.split(' ')[0], 59, y, 13, me ? amber : white);
+          label(c, driver.name.split(' ')[0], 59, y + 1, 13, me ? amber : white);
           label(c, finishTime == null ? model : StuntsGame.fmt(finishTime).replace('.', ','),
-            w - 12, y, 12, finishTime == null ? grey : mint, 'right', 'bold', finishTime == null ? sans : mono);
+            w - 12, y + 1, 12, finishTime == null ? (me ? amber : grey) : mint, 'right', 'bold', finishTime == null ? sans : mono);
         });
       });
     }
@@ -320,11 +439,16 @@
       }
       this.timing(data);
       this.tile('map', map, null, (c,w,h) => {
-        face(c, w, h);
+        housing(c, w, h);
         const legend = !data.practice && !data.order.length && data.best;
         const height = h - (legend ? 16 : 0);
-        const width = Math.min(w - 6, height * 1.875);
-        c.drawImage(data.map, (w - width) / 2, 2, width, height - 4);
+        const step = compact ? 14 : 20;
+        c.fillStyle = '#b2dae410';
+        for (let x = step; x < w - 3; x += step) c.fillRect(x, 2, 1, height - 4);
+        for (let y = step; y < height - 3; y += step) c.fillRect(2, y, w - 4, 1);
+        const scale = Math.min((w - 6) / data.map.width, (height - 4) / data.map.height);
+        const mw = data.map.width * scale, mh = data.map.height * scale;
+        c.drawImage(data.map, (w - mw) / 2, (height - mh) / 2, mw, mh);
         if (legend) label(c, 'TORE   ' + data.gates, w / 2, h - 9, compact ? 10 : 12, mint, 'center');
       });
       for (const rect of buttons) {
@@ -335,12 +459,7 @@
       }
       const msg = data.notice;
       if (msg) {
-        const size = compact ? 40 : 57;
-        const width = size * 1.7;
-        this.tile('countdown', box((this.width - width) / 2, bannerY, width, size), msg, (c,w,h) => {
-          face(c,w,h);
-          label(c, msg, w / 2, h * .53, msg.length > 1 ? h * .57 : h * .78, msg.length > 1 ? mint : amber, 'center', 'italic bold');
-        });
+        this.tile('countdown', this.slots.lights, msg, (c,w,h) => startLights(c, w, h, msg));
       } else if (data.flash) {
         const width = Math.min(this.width - 18, data.flash.length * 7.6 + 30);
         const y = compact ? Math.max(bannerY, this.slots.times.y + this.slots.times.h + 26) : bannerY;

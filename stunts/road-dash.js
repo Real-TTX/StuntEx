@@ -7,7 +7,7 @@
   const black = 0x080c10, rubber = 0x171b20, graphite = 0x303743;
   const chrome = 0xdee2da, steel = 0x878f98, red = 0xcf2720;
 
-  root.StuntExRoadDash = function ({ deck, fixed, panel, surface, cluster, pod, needles, mesh, group }) {
+  root.StuntExRoadDash = function ({ deck, fixed, panel, surface, cluster, pod, needles, casting, group }) {
     const { model, accent } = panel;
     deck.name = panel.name + ' fascia';
     cluster.name = panel.name + ' instruments';
@@ -37,20 +37,57 @@
       strip(black, [-thickness - .012, -.006], [-.38, -.006]);
     }
     function dial(kind, x, y, radius, metal, hand, lip = .004) {
-      pod.disc(black, x, y, .039, radius + 2.2 * lip, .084);
-      pod.ring(metal, x, y, .039, radius + lip, lip);
+      // Recessed glass, a dark gasket and a rolled outer rim. The faces
+      // and the jeweled centre pin remain stationary as the hand moves.
+      pod.disc(black, x, y, .038, radius + 2.25 * lip, .084);
+      pod.ring(graphite, x, y, .038, radius + lip * 1.8, lip * .56);
+      pod.ring(metal, x, y, .041, radius + lip * 1.1, lip * .79);
+      pod.ring(black, x, y, .041, radius + lip * .14, lip * .26);
       surface(cluster, kind, x, y, .04, 2 * radius, 2 * radius, 256, 256, false, true);
       const needle = group(cluster, x, y, .042);
-      const bar = new T.BoxGeometry(.0028, radius, .001).translate(0, radius * .36, 0);
-      mesh(needle, bar, new T.MeshBasicMaterial({ color: hand }), 0, 0, 0);
-      pod.disc(rubber, x, y, .045, .007, .005);
-      pod.disc(metal, x, y, .046, .003, .002);
+      const pointer = casting(needle);
+      const blade = new T.Shape();
+      blade.moveTo(-.0021, -.21 * radius);
+      blade.lineTo(-.0021, .14 * radius);
+      blade.lineTo(-.0008, .91 * radius);
+      blade.lineTo(.0008, .91 * radius);
+      blade.lineTo(.0021, .14 * radius);
+      blade.lineTo(.0021, -.21 * radius);
+      blade.closePath();
+      const geometry = new T.ExtrudeGeometry(blade, { depth: .001, bevelEnabled: false });
+      pointer.part(geometry.clone(), 0x170e0e, .001, -.0012, -.0016);
+      pointer.part(geometry, hand, 0, 0, 0);
+      pointer.disc(graphite, 0, -.19 * radius, .0011, .0031, .0017);
+      pointer.finish();
+      pod.disc(black, x, y, .045, .0076, .005);
+      pod.ring(metal, x, y, .045, .0057, .001);
+      pod.disc(rubber, x, y, .046, .0047, .002);
+      pod.disc(metal, x, y, .0465, .0021, .002);
       needles.push({ kind, needle });
     }
     function display(x, y, w, h, metal, chamfer = .006) {
       pod.slab(metal, x, y, .024, w + .014, h + .014, .048, chamfer);
       pod.slab(black, x, y, .028, w + .008, h + .008, .005, .004);
       surface(cluster, 'readout', x, y, .029, w, h, 320, 176, true);
+    }
+    // Recessed enamel model scripts with a pair of flanking metal ribs.
+    // The paint is cached with the fixed dial faces.
+    function emblem(x, y, w, ink, title, trim) {
+      const half = w * .5;
+      pod.slab(trim, x, y, .02, w + .004, .022, .006, .005);
+      for (const sign of [-1, 1]) {
+        pod.slab(trim, x + sign * (half + .014), y, .019, .025, .0035, .005);
+        pod.slab(trim, x + sign * (half + .009), y - .006, .019, .014, .002, .005);
+      }
+      surface(cluster, 'emblem', x, y, .021, w, .019, 192, 48, false, false, c => {
+        c.fillStyle = '#0b0e13';
+        c.fillRect(0, 0, 192, 48);
+        c.fillStyle = ink;
+        c.font = 'italic 900 39px Arial, sans-serif';
+        c.textBaseline = 'middle';
+        c.textAlign = 'center';
+        c.fillText(title, 96, 26, 179);
+      });
     }
     function fascia(color, y = -.107, h = .3) {
       fixed.slab(color, 0, y, 0, 2.16, h, .09, .005);
@@ -122,6 +159,14 @@
       plate('buttons', .238, .044, .154, .057, 188, 76);
       pod.slab(black, 0, .002, .012, .406, .181, .088, .067);
       pod.slab(0x292b33, 0, .002, .016, .387, .159, .026, .054);
+      pod.slab(0xb72d20, 0, .07, .018, .211, .004, .006);
+      for (const sign of [-1, 1]) {
+        for (let i = 0; i < 3; i++) {
+          pod.part(new T.BoxGeometry(.007, .012, .004).rotateZ(-.45),
+            [0xffce73, 0xf97629, 0xec3e32][i], sign * (.084 + i * .013), .055, .018);
+        }
+      }
+      emblem(0, -.05, .051, '#ffe2bd', 'GT', 0x934325);
       dial('speed', -.119, -.009, .05, steel, 0xff4930);
       dial('rpm', .119, -.009, .05, steel, 0xff4930);
       display(0, .012, .109, .063, 0x9b4724);
@@ -186,6 +231,8 @@
       pod.slab(0x29201e, .002, 0, .01, .399, .144, .081, .012);
       pod.slab(chrome, .002, 0, .013, .389, .128, .032, .01);
       pod.slab(0x18161a, .002, 0, .017, .38, .12, .01, .006);
+      emblem(.045, -.039, .074, '#ffcd87', 'V8', 0xbd905b);
+      for (const sign of [-1, 1]) pod.slab(steel, .045 + sign * .095, -.039, .019, .052, .003, .006);
       dial('rpm', -.129, -.007, .046, chrome, 0xff653b);
       display(.042, .018, .215, .069, 0x9e886e, .002);
     }
@@ -264,6 +311,12 @@
         fixed.disc([red, 0xdec536, accent][i], x, .038, .03, .015, .012);
       }
       pod.slab(0x12161a, -.054, .009, .011, .254, .119, .062, .007);
+      pod.slab(0x214da5, -.087, .008, .015, .18, .105, .011, .006);
+      for (const y of [-.031, .047]) {
+        pod.disc(steel, -.161, y, .019, .007, .006);
+        pod.disc(black, -.161, y, .02, .0034, .002);
+      }
+      pod.slab(0xffcb16, -.161, .008, .018, .006, .043, .005);
       display(-.064, .009, .143, .075, steel);
       dial('rpm', .093, .003, .068, 0x1c2834, 0xf52c1a, .006);
       for (const y of [-.029, .044]) fastener(.149, y, .011);
@@ -296,6 +349,7 @@
       }
       pod.slab(0x483864, 0, .009, .012, .399, .153, .069, .049);
       pod.slab(0x10101b, 0, .009, .016, .383, .138, .017, .043);
+      emblem(0, -.043, .098, '#dab9ff', 'TURBO', 0x694d98);
       for (const s of [-1, 1]) for (let i = 0; i < 6; ++i) {
         pod.slab(i === 0 || i === 5 ? accent : 0x63567d, .149 * s, .05 - i * .016, .019, .026, .006, .009);
       }

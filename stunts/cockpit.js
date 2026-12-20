@@ -107,6 +107,13 @@
     }
 
     circle(c, 128, 128, 129, shade(c, 0, 256, ...paper));
+    // The bowl is darker under the upper lip. Bake its shadow and the
+    // curved reflection into the print once, below the moving pointer.
+    const recess = c.createRadialGradient(128, 139, 56, 128, 134, 132);
+    recess.addColorStop(0, '#07060900');
+    recess.addColorStop(.72, '#0706090c');
+    recess.addColorStop(1, '#040509b8');
+    circle(c, 128, 128, 128, recess);
     if (classic) {
       circle(c, 128, 128, 121, null, marks, 3);
       circle(c, 128, 128, 98, null, marks, 1.5);
@@ -140,13 +147,19 @@
       const inner = major ? 97 : sprint ? 109 : 108;
       const tick = rev && t >= red && !classic ? white : marks;
       line(c, 128 + u * inner, 128 + v * inner, 128 + u * 117, 128 + v * 117,
-        tick, major ? (sprint ? 9 : nord ? 6 : 4) : classic ? 1.6 : 2.4);
+        tick, major ? (sprint ? 9 : nord ? 7 : 5) : classic ? 2 : 2.6);
       if (!major || (sprint && i % 4 && t < 1)) continue;
-      const size = rev ? (sprint ? 31 : nord ? 30 : 26) : 19;
+      const size = rev ? (sprint ? 32 : nord ? 32 : 29) : 21;
       text(c, i / steps * (rev ? 1 : 40), 128 + u * 74, 129 + v * 74,
         size, rev && t >= red ? warning : marks, nord ? 'italic bold' : 'bold',
         classic ? 'Times New Roman, serif' : sprint ? 'monospace' : 'Arial');
     }
+
+    c.beginPath();
+    c.arc(128, 128, 124, Math.PI * 1.085, Math.PI * 1.915);
+    c.quadraticCurveTo(133, 158, 8, 95);
+    paint(c, shade(c, 1, 120, '#daeeff44', '#e4f0ff08', '#d2eaff1b'));
+    arc(123, .13, .46, '#ffffff57', 2);
 
     if (classic) {
       text(c, rev ? 'RPM × 1000' : 'km/h', 128, 199, 15, marks, 'italic bold', 'Times New Roman, serif');
@@ -255,7 +268,7 @@
     c.restore();
   }
 
-  function readout(c, { model, speed, rpm, limit, label, manual, pulse }) {
+  function readout(c, { model, speed, rpm, limit, label, manual, pulse, upshift }) {
     const shifting = pulse > .28, rev = clamp(rpm / limit);
     const mode = manual ? 'M' : 'A';
     const lamp = inks[model];
@@ -268,9 +281,10 @@
       digits(c, speed, 110, 77, 116, .92, green, 'bold', 'Times New Roman, serif');
       text(c, 'km/h', 110, 147, 27, cream, 'italic bold', 'Times New Roman, serif');
       for (const x of [38, 158]) line(c, x, 146, x + 24, 146, '#e2b875', 2);
-      circle(c, 260, 74, 46, shifting ? '#a92f19' : '#0a221b', '#eac587', 4);
+      circle(c, 260, 74, 46, upshift ? '#da3117' : shifting ? '#a92f19' : '#0a221b', '#eac587', 4);
       digits(c, label, 260, 78, 92, .91, cream, 'bold', 'Times New Roman, serif');
-      text(c, mode, 260, 146, 24, cream, 'bold', 'Times New Roman, serif');
+      if (upshift) arrow(c, 260, 145, cream);
+      else text(c, mode, 260, 146, 24, cream, 'bold', 'Times New Roman, serif');
       return;
     }
     if (model === 'muscle') {
@@ -288,9 +302,10 @@
       box(c, 11, 76, 182, 94, 9, '#1a0e07', '#704828', 2);
       digits(c, speed, 101, 129, 117, .75, amber);
       digits(c, 'KM/H', 221, 110, 26, .63, amber);
-      digits(c, mode, 221, 144, 25, .79, amber);
-      box(c, 250, 76, 62, 94, 9, shifting ? '#e45126' : '#f6bc72', '#ffefc1', 2);
-      digits(c, label, 281, 129, 108, .66, '#281207');
+      if (upshift) arrow(c, 221, 145, '#ff6436');
+      else digits(c, mode, 221, 144, 25, .79, amber);
+      box(c, 250, 76, 62, 94, 9, upshift ? '#c12f12' : shifting ? '#e45126' : '#f6bc72', '#ffefc1', 2);
+      digits(c, label, 281, 129, 108, .66, upshift ? white : '#281207');
       return;
     }
     if (model === 'sprint') {
@@ -298,12 +313,13 @@
       const off = '#183e32', mint = '#a1ffca';
       box(c, 0, 0, 320, 176, 0, '#020e0e');
       box(c, 5, 5, 209, 137, 1, '#061e19', off, 3);
-      box(c, 222, 5, 92, 137, 1, shifting ? '#256349' : '#05251c', '#43be89', 3);
+      box(c, 222, 5, 92, 137, 1, upshift ? '#ac2813' : shifting ? '#256349' : '#05251c', '#43be89', 3);
       digits(c, speed, 110, 64, 124, .87, mint, 'bold', 'monospace');
       digits(c, label, 268, 64, 124, .91, mint, 'bold', 'monospace');
       for (let y = 16; y < 111; y += 6) line(c, 9, y, 309, y, '#00170942', 1);
       text(c, 'KM/H', 110, 122, 23, lamp, 'bold', 'monospace');
-      text(c, manual ? 'MAN' : 'AUTO', 268, 122, 21, lamp, 'bold', 'monospace');
+      if (upshift) arrow(c, 268, 120, white);
+      else text(c, manual ? 'MAN' : 'AUTO', 268, 122, 21, lamp, 'bold', 'monospace');
       for (let i = 0; i < 12; ++i) {
         const ink = i >= 10 ? '#ff763d' : i >= 8 ? '#ffe678' : lamp;
         box(c, 6 + 26 * i, 150, 21, 21, 0, i < (rev - .25) * 16 ? ink : off);
@@ -314,9 +330,10 @@
       // High contrast rally LCD with the gear in the left-hand field.
       const black = '#10181b', glass = '#e3eccf', yellow = '#ffd32d';
       box(c, 0, 0, 320, 176, 0, shade(c, 0, 176, '#a7b49b', glass, '#bccab4'));
-      polygon(c, [0, 0, 112, 0, 94, 176, 0, 176], black);
+      polygon(c, [0, 0, 112, 0, 94, 176, 0, 176], upshift ? '#ca2c18' : black);
       polygon(c, [0, 0, 112, 0, 109, 29, 0, 29], shifting ? '#ff6530' : yellow);
-      text(c, manual ? 'MAN' : 'AUTO', 54, 16, 21, black, 'italic 900');
+      if (upshift) arrow(c, 54, 15, black);
+      else text(c, manual ? 'MAN' : 'AUTO', 54, 16, 21, black, 'italic 900');
       digits(c, label, 50, 108, 143, .72, shifting ? yellow : white, '900');
       digits(c, speed, 211, 91, 128, .776, black, '900');
       box(c, 100, 145, 220, 32, 0, black);
@@ -337,12 +354,13 @@
       }
       text(c, 'RPM', 28, 12, 15, lamp, 'italic bold');
       line(c, 5, 56, 315, 56, '#527499', 2);
-      polygon(c, [230, 64, 314, 64, 295, 167, 211, 167], shifting ? '#a22460' : '#332356', violet, 3);
+      polygon(c, [230, 64, 314, 64, 295, 167, 211, 167], upshift ? '#e32149' : shifting ? '#a22460' : '#332356', violet, 3);
       digits(c, speed, 94, 122, 124, .695, lamp, 'italic 900');
       digits(c, label, 261, 120, 110, .74, white, 'italic 900');
-      for (const y of [83, 117, 153]) line(c, 8, y, 180, y, '#152040', 2);
+      for (let y = 73; y < 163; y += 6) line(c, 8, y, 180, y, '#15204045', 1);
       digits(c, 'KM/H', 194, 149, 18, .7, lamp, 'italic bold');
-      digits(c, mode, 204, 84, 25, .8, violet, 'italic bold');
+      if (upshift) arrow(c, 201, 84, '#ff5f79');
+      else digits(c, mode, 204, 84, 25, .8, violet, 'italic bold');
       return;
     }
 
@@ -354,10 +372,16 @@
     }
     digits(c, speed, 110, 93, 120, .97, '#fff3d7', 'italic bold');
     text(c, 'KM/H', 110, 153, 25, lamp, 'italic bold');
-    box(c, 220, 7, 93, 161, 17, shifting ? '#ff6032' : '#ffaa46');
-    digits(c, label, 266, 76, 117, .88, '#190d05');
+    box(c, 220, 7, 93, 161, 17, upshift ? '#e53112' : shifting ? '#ff6032' : '#ffaa46');
+    digits(c, label, 266, 76, 117, .88, upshift ? white : '#190d05');
     box(c, 226, 126, 81, 35, 10, '#241007');
-    text(c, mode, 266, 145, 25, lamp);
+    if (upshift) arrow(c, 266, 144, white);
+    else text(c, mode, 266, 145, 25, lamp);
+  }
+
+  function arrow(c, x, y, ink) {
+    polygon(c, [x - 19, y + 10, x, y - 11, x + 19, y + 10, x + 8, y + 10,
+      x, y + 1, x - 8, y + 10], ink);
   }
 
   // Only the printed surfaces of the 3D dials, displays and trim are
@@ -468,6 +492,8 @@
       this.pulse = clamp(1 - (seconds - this.changed) / .36);
       this.speed = Math.round(Math.abs(car.kmh || 0));
       this.rpm = Math.round(Math.max(0, car.rpm || 0) / 25) * 25;
+      // Match the gearbox's own shift point, before display rounding.
+      this.upshift = manual && gear > 0 && gear < count && car.rpm >= car.spec?.upshiftRpm;
       this.rotation = Math.atan((steering || 0) * 4.5) * (this.sequential ? .14 : model === 'rally' ? .32 : .42);
     }
 
